@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 permissions:
   contents: read
 # 04/12/2026 : un envoi plus récent sur la même branche annule l'exécution en cours ; sur main, la suivante
