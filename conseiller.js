@@ -3,7 +3,7 @@
   if (!/^(taxe-au-giga\.fr|localhost|127\.0\.0\.1)$/.test(location.hostname)) { alert('Conseiller : à lancer sur taxe-au-giga.fr'); return; }
   if (window.__tagAdv) { window.__tagAdv.stop(); return; }
 
-  const VERSION = '2.50'; // écrite par dev/outils/build.py <version>
+  const VERSION = '2.51'; // écrite par dev/outils/build.py <version>
 
   // Barème recopié du code du jeu le 03/11/2026 (Décret porté à +100000 par clic au build 2026-11-03h), identique au build 2026-11-04n.
   // prix = arrondi_sup(base × 1,15^possédés) ; rate = visites/s ; click = visites en plus par clic ; pct = part de la production ajoutée à chaque clic.
@@ -47,7 +47,7 @@
     return parseFloat(m[1]) * (m[2] === 'Md' ? 1e9 : m[2] === 'M' ? 1e6 : m[2] ? 1e12 : 1);
   };
   // Grands nombres : unités du jeu (M, Md, billion = 10¹² abrégé « Bn »), le billion dès 10¹² (le jeu garde « Md »
-  // jusqu'à 10¹⁵ : choix de Romain du 15/11/2026, pour la lisibilité), au point décimal et sans séparateur de milliers.
+  // jusqu'à 10¹⁵ : choix du mainteneur du 15/11/2026, pour la lisibilité), au point décimal et sans séparateur de milliers.
   // Même règle dans les outils de suivi associés.
   const fmt = n => n < 1e6 ? String(Math.round(n)) : n < 1e9 ? (n / 1e6).toFixed(2) + ' M' : n < 1e12 ? (n / 1e9).toFixed(2) + ' Md' : (n / 1e12).toFixed(2) + ' Bn';
   // trois chiffres significatifs au moins (suite des achats : un ordre de grandeur suffit, la place va au nom)

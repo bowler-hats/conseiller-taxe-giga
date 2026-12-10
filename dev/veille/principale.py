@@ -54,7 +54,7 @@ GROUPES = {
 ANCRE_CHARGEUR = 'boss-event-net.js'
 ANCRE_BANDEAU = 'bossBar'
 PRINCIPAL = 'const SHOP = ['  # le bloc du jeu lui-même : jamais pris pour le chargeur ou le bandeau
-# mots d'une mesure du rythme des images (demande de Romain du 20/11/2026), dans les noms du code :
+# mots d'une mesure du rythme des images (demande du mainteneur du 20/11/2026), dans les noms du code :
 # en minuscules au début d'un nom (fps, fpsMax, frame_rate, frameCounter), avec majuscule n'importe où dans un nom
 # (maxFps, getFrameRate, FRAME_RATE) ; plus, en chaînes, les clés écrites entre guillemets (o['frameRate'], {"fps": 1}).
 # Les textes (« 60 fps à l'écran ») ne comptent pas. Limite : une mesure sans ces mots (écarts entre deux images rangés

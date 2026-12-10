@@ -34,7 +34,7 @@
       "groupName": "tests"
     },
     {
-      "description": "Fusion automatique si les tests sont verts ; une version majeure attend Romain",
+      "description": "Fusion automatique si les tests sont verts ; une version majeure attend le mainteneur",
       "matchManagers": [
         "github-actions",
         "npm"
