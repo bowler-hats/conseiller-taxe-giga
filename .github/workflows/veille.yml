@@ -11,6 +11,8 @@
 # qui touche la veille ou sur demande (entrée fichiers) ;
 # un fichier non lu est relu aux passages suivants (entrée rattrapage), et signalé au troisième échec de suite. Leurs
 # issues portent l'étiquette veille-fichiers, tenues à part de celles de la page principale.
+# Droits (10/12/2026, migration B1) : le job veille lance le script du dépôt sans aucun droit d'écriture ; le job
+# issues tient issues: write et n'exécute que le script écrit ici, sans copie du dépôt (corps des issues passés en artefact).
 # Cadence : la veille se relance elle-même après le délai de l'environnement « attente-veille » (réglé dans
 # Settings → Environments), la planification de GitHub n'étant pas fiable ; le passage horaire sert de secours
 # pour relancer la chaîne si elle casse.
@@ -47,7 +49,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      issues: write
     # contrôles l'un après l'autre : celui en cours n'est jamais annulé, un contrôle en attente est remplacé par le suivant
     # (son relais de relance s'arrête faute d'heure de fin, celui du suivant prend la suite) ; un lancement manuel passe
     # tout de suite, même pendant l'attente de la relance
@@ -59,6 +60,11 @@ jobs:
       etat: ${{ steps.v.outputs.etat }}
       echecs: ${{ steps.v.outputs.echecs }}
       rattrapage: ${{ steps.v.outputs.rattrapage }}
+      empreinte: ${{ steps.v.outputs.empreinte }}
+      sujet: ${{ steps.v.outputs.sujet }}
+      fichiers_etat: ${{ steps.v.outputs.fichiers_etat }}
+      fichiers_etiquettes: ${{ steps.v.outputs.fichiers_etiquettes }}
+      fichiers_complet: ${{ steps.v.outputs.fichiers_complet }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,16 +103,65 @@ jobs:
           if [ "$etat" = inaccessible ]; then echo "echecs=$((AVANT + 1))" >> "$GITHUB_OUTPUT"; else echo "echecs=0" >> "$GITHUB_OUTPUT"; fi
           # rapport (contenu tiers) dans le résumé seulement, jamais sur la sortie standard : pas de commandes « :: » injectables
           cat rapport.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Ouvrir ou refermer les issues de veille
+      - name: Préparer les corps d'issue
+        # corps vide (panne, erreur, page inaccessible) : le rapport le remplace, comme avant la séparation
         if: steps.v.outputs.etat != 'saute'
+        run: |
+          if [ ! -s corps.md ]; then cp rapport.md corps.md; fi
+          if [ ! -s corps-fichiers.md ]; then cp rapport.md corps-fichiers.md; fi
+      - name: Transmettre les corps d'issue au job issues
+        if: steps.v.outputs.etat != 'saute'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corps-veille
+          path: |
+            corps.md
+            corps-fichiers.md
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Noter l'heure de fin
+        id: fin
+        if: always()
+        run: echo "t=$(date +%s)" >> "$GITHUB_OUTPUT"
+  issues:
+    # ouvre et referme les issues d'après les sorties du job veille ; aucune copie du dépôt, aucun script du dépôt
+    needs: veille
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      fin: ${{ steps.fin.outputs.t }}
+    permissions:
+      issues: write            # ouvrir, commenter, refermer les issues de veille et créer leurs étiquettes, rien d'autre
+    # un passage à la fois sur les issues (pas de doublon) ; un passage en attente est remplacé par le suivant
+    concurrency:
+      group: veille-issues
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Récupérer les corps d'issue
+        if: needs.veille.result == 'success' && needs.veille.outputs.etat != 'saute'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corps-veille
+          path: .
+      - name: Ouvrir ou refermer les issues de veille
+        if: needs.veille.result == 'success' && needs.veille.outputs.etat != 'saute'
         env:
           GH_TOKEN: ${{ github.token }}
-          ETAT: ${{ steps.v.outputs.etat }}
-          EMP: ${{ steps.v.outputs.empreinte }}
-          SUJET: ${{ steps.v.outputs.sujet }}
-          ECHECS: ${{ steps.v.outputs.echecs }}
+          ETAT: ${{ needs.veille.outputs.etat }}
+          EMP: ${{ needs.veille.outputs.empreinte }}
+          SUJET: ${{ needs.veille.outputs.sujet }}
+          ECHECS: ${{ needs.veille.outputs.echecs }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          # sorties écrites par le job qui lance le script du dépôt : validées avant usage, l'empreinte entre dans un
+          # programme jq ; une forme inattendue fait échouer l'étape (issue « en panne »)
+          case "$ETAT" in conforme|ecart|inaccessible|erreur) ;; *) echo "::error::état de forme inattendue"; exit 1 ;; esac
+          if ! [[ "$EMP" =~ ^([0-9a-f]{10}|panne-[0-9]{1,3})$ ]]; then echo "::error::empreinte de forme inattendue"; exit 1; fi
+          case "$ECHECS" in ''|*[!0-9]*) ECHECS=0 ;; esac
           gh label create veille --color FFD23F --description "Alerte de la veille automatique du jeu" --force >/dev/null
           if [ "$ETAT" = conforme ]; then
             for n in $(gh issue list --label veille --state open --limit 100 --json number --jq '.[].number'); do
@@ -142,8 +197,8 @@ jobs:
             erreur) titre="Veille : erreur d'analyse de la page du jeu [$EMP]" ;;
             *) titre="Veille : page du jeu inaccessible [$EMP]" ;;
           esac
-          # corps plafonné par veille.py sous la limite de GitHub (rapport complet dans le résumé de l'exécution)
-          if [ ! -s corps.md ]; then cp rapport.md corps.md; fi
+          # corps plafonné par veille.py sous la limite de GitHub (rapport complet dans le résumé de l'exécution) ; corps
+          # vide remplacé par le rapport dans le job veille
           { cat corps.md; echo; echo "Exécution : $RUN"; } > issue.md
           url=$(gh issue create --title "$titre" --label veille --body-file issue.md)
           nouvelle=${url##*/}
@@ -152,12 +207,12 @@ jobs:
       - name: Ouvrir ou refermer les issues des fichiers à part
         # tenues à part (étiquette veille-fichiers) : un échec ou un écart d'un fichier à part ne referme ni ne remplace
         # jamais une issue de la page principale, et l'inverse
-        if: steps.v.outputs.etat != 'saute'
+        if: needs.veille.result == 'success' && needs.veille.outputs.etat != 'saute'
         env:
           GH_TOKEN: ${{ github.token }}
-          ETAT: ${{ steps.v.outputs.fichiers_etat }}
-          TAGS: ${{ steps.v.outputs.fichiers_etiquettes }}
-          COMPLET: ${{ steps.v.outputs.fichiers_complet }}
+          ETAT: ${{ needs.veille.outputs.fichiers_etat }}
+          TAGS: ${{ needs.veille.outputs.fichiers_etiquettes }}
+          COMPLET: ${{ needs.veille.outputs.fichiers_complet }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$TAGS" in *[!a-z0-9\ -]*) echo "::warning::Étiquettes d'issue de forme inattendue : rien n'est fait."; exit 0 ;; esac
@@ -182,7 +237,6 @@ jobs:
             suite=''; case " $TAGS" in *' inaccessible-'*) suite=', un autre reste inaccessible' ;; esac
             if [ "$ETAT" = ecart ]; then titre="Veille : un fichier à part du jeu a changé (module du boss, du globe ou /regles)$suite [$TAGS]"
             else titre="Veille : un fichier à part du jeu reste inaccessible [$TAGS]"; fi
-            if [ ! -s corps-fichiers.md ]; then cp rapport.md corps-fichiers.md; fi
             { cat corps-fichiers.md; echo; echo "Exécution : $RUN"; } > issue-fichiers.md
             url=$(gh issue create --title "$titre" --label veille-fichiers --body-file issue-fichiers.md)
             exacte=${url##*/}
@@ -195,9 +249,14 @@ jobs:
             done
           fi
       - name: Signaler une veille en panne
-        # le passage a échoué ou a été annulé (étape qui plante, API GitHub en erreur, annulation à la main) : une seule
-        # issue « en panne », tenue à jour (pas de doublon), refermée par le premier passage conforme (étiquette veille)
-        if: failure() || cancelled()
+        # le passage a échoué ou a été annulé (étape qui plante, API GitHub en erreur, annulation à la main), dans le job
+        # veille ou dans celui-ci : une seule issue « en panne », tenue à jour (pas de doublon), refermée par le premier
+        # passage conforme (étiquette veille). Hors échec du job veille, il faut son heure de fin : un job veille annulé
+        # avant d'avoir commencé (contrôle en attente remplacé par le suivant) n'en a pas, ce n'est pas une panne. Non
+        # établi par la doc de GitHub : qu'un job annulé en cours rende ses sorties (sinon cette annulation n'est pas signalée).
+        if: >-
+          needs.veille.result == 'failure'
+          || (needs.veille.outputs.fin != '' && (failure() || cancelled() || needs.veille.result == 'cancelled'))
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -216,7 +275,7 @@ jobs:
         run: echo "t=$(date +%s)" >> "$GITHUB_OUTPUT"
   relance:
     # attend le délai de l'environnement, puis relance la veille ; sans délai effectif, ne relance pas (pas de boucle)
-    needs: veille
+    needs: [veille, issues]
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -234,12 +293,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FIN: ${{ needs.veille.outputs.fin }}
+          FIN_ISSUES: ${{ needs.issues.outputs.fin }}
           ETAT: ${{ needs.veille.outputs.etat }}
           ECHECS: ${{ needs.veille.outputs.echecs }}
           RATT: ${{ needs.veille.outputs.rattrapage }}
         run: |
           # garde-fous contre une boucle : heure de fin connue, délai réel depuis la fin du contrôle, 6 passages par heure au plus (délai de 15 min, plus les passages lancés par un envoi)
-          if [ -z "$FIN" ]; then echo "::warning::Heure de fin de la veille inconnue : pas de relance."; exit 0; fi
+          # FIN vient du job qui lance le script du dépôt : horodatage de 1 à 11 chiffres seulement (l'arithmétique de bash
+          # exécuterait a[$(…)] ; un zéro en tête ou un nombre trop grand fausserait l'écart)
+          if ! [[ "$FIN" =~ ^[1-9][0-9]{0,10}$ ]]; then echo "::warning::Heure de fin de la veille inconnue : pas de relance."; exit 0; fi
+          # délai mesuré depuis la fin du job issues, qui suit celle de la veille
+          if [[ "$FIN_ISSUES" =~ ^[1-9][0-9]{0,10}$ ]] && [ "$FIN_ISSUES" -gt "$FIN" ]; then FIN=$FIN_ISSUES; fi
           ecart=$(( $(date +%s) - FIN ))
           echo "Écart depuis la fin de la veille : ${ecart} s"
           if [ "$ecart" -lt 100 ]; then
