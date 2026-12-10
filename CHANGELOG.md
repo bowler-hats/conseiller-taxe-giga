@@ -1,5 +1,11 @@
 # v2.x — Conseil passif et actif, cadence de clic détectée, déposé dans ce dépôt avec ses tests et son simulateur.
 
+## Outillage — 10/12/2026, règles communes de l'organisation (conseiller inchangé, v2.51)
+**Le dépôt suit les règles communes de son organisation** : contrôle commun à chaque demande et envoi sur `main` (secrets sur toute l'histoire, actionlint, zizmor sans exceptions), exigé par `check` et par l'avance de `prod` ; Renovate étend le préréglage commun ; licence MIT. Aucun changement du conseil, de la veille ni des fichiers servis.
+- Renovate : délai de 3 jours au lieu de 7, non majeures groupées chaque semaine au lieu du 1er du mois, majeures proposées à tout moment, maintenance hebdomadaire du fichier de verrouillage sans fusion seule ; gardés ici : fuseau de Paris, fusion hors 17 h – 19 h, actions et dépendances de `dev/tests` seules suivies (`ignorePaths`, que le préréglage aurait fait ignorer).
+- `.npmrc` (délai de 3 jours, aucun script d'installation, rien depuis git ou une adresse) à la racine, lié depuis `dev/tests`, le seul dossier où npm tourne. actionlint n'est plus lancé à part : le contrôle commun le fait.
+- Licence MIT pour le code ; le jeu et son contenu n'en relèvent pas (section « Licence » du README).
+
 ## Veille — 10/12/2026, build 2026-12-09a (conseiller inchangé, v2.51)
 **Issues #24 et #26 traitées** : le build 2026-12-09a remplace le nom du député par « le député » dans les textes du jeu (prénom seul, ou prénom et nom dans `#faq`) (fenêtres de détection d'autoclic, texte du classement Autoclickers, deux diapositives des nouveautés, sections `#resume` et `#faq` de `/regles`). Rien d'autre ne change : barème (24 bonus), 22 règles, détection d'autoclic (code), reste de la page et fichiers à part identiques ; page et fichiers à part relus le 10/12 vers 14 h, le rapport de la veille sur ces copies ne relevait que ces textes.
 - Référence recalée hors réseau sur ces copies (`--maj-reference` avec `--fichier…`) : 9 textes changés, aucun autre écart ; passage suivant sur les mêmes copies conforme.

@@ -1,4 +1,4 @@
-# Tests du conseiller et contrôles du code, à chaque envoi sur main et sur chaque demande de fusion ; job check = résultat unique à exiger sur main
+# Tests du conseiller, contrôles du code et contrôle commun de l'organisation, à chaque envoi sur main et sur chaque demande de fusion ; job check = résultat unique à exiger sur main
 name: Tests
 on:
   push:
@@ -43,15 +43,14 @@ jobs:
           c=$(grep -m1 -oE '^## v[0-9.]+' CHANGELOG.md | sed 's/^## v//')
           [ "$v" = "$c" ] || { echo "::error::conseiller.js est en $v, la première entrée du CHANGELOG en $c"; exit 1; }
   controles:
-    # workflows (actionlint : erreurs ; zizmor : failles propres à GitHub Actions) et scripts Python (ruff : erreurs et bogues probables)
+    # workflows (zizmor en ligne : failles propres à GitHub Actions) et scripts Python (ruff : erreurs et bogues probables)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: actionlint
-        run: pipx run --spec actionlint-py==1.7.12.25 actionlint .github/workflows/*.yml
+      # actionlint tourne dans le contrôle commun (job common) ; zizmor y tourne hors ligne, ici en ligne
       # 04/12/2026 : audits en ligne en plus (SHA épinglé venu d'un fork, action à faille connue) ; jeton en lecture seule
       - name: zizmor
         env:
@@ -61,12 +60,18 @@ jobs:
         run: pipx run ruff==0.17.3 check dev/
       - name: tests de la veille
         run: python3 dev/veille/test_veille.py
+  common:
+    # 10/12/2026 : contrôle commun de l'organisation (secrets sur toute l'histoire par gitleaks, actionlint, zizmor
+    # sans exceptions), appelé à une empreinte que Renovate avance ; ses outils et règles viennent de son dépôt
+    uses: bowler-hats/.github/.github/workflows/common-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    permissions:
+      contents: read
   check:
     # 10/12/2026 : check unique à exiger sur main (un seul nom quel que soit le nombre de jobs). Il tourne toujours et
     # échoue si un job dont il dépend n'a pas réussi : GitHub compte un check exigé sauté comme réussi. Ajouter ici
     # tout nouveau job de la CI des demandes de fusion.
     name: check
-    needs: [tests, controles]
+    needs: [tests, controles, common]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -81,10 +86,10 @@ jobs:
           fi
   prod:
     # Livraison (22/11/2026) : les clients à jour automatique tirent la branche prod,
-    # avancée ici seulement quand tests et contrôles sont verts sur un envoi à main. Jamais en arrière :
+    # avancée ici seulement quand tests, contrôles et contrôle commun sont verts sur un envoi à main. Jamais en arrière :
     # prod n'avance que si le commit testé la contient (comparaison « ahead ») ; un passage plus ancien qui
     # finit après un plus récent ne fait rien. Revenir : tirer main.
-    needs: [tests, controles]
+    needs: [tests, controles, common]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
