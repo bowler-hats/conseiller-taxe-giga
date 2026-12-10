@@ -367,7 +367,7 @@ finally:
     sys.argv, veille.urllib.request.urlopen = argv, vrai
 verifie('une seule requête au site par passage (conforme)', code == 0 and appels == [veille.URL], appels)
 
-# mesure du rythme des images (demande de Romain du 20/11/2026) : noms du code vus, textes ignorés
+# mesure du rythme des images (demande du mainteneur du 20/11/2026) : noms du code vus, textes ignorés
 _k = 'mesure du rythme des images (fps, fréquence)'
 _r = principale.releve('<script>const fps = 1000 / dt; let frameRate = 0; vsync(); say("60 fps à l\'écran");</script>')[_k]
 verifie('rythme des images : fps, frameRate et vsync du code relevés, « fps » d\'un texte ignoré',

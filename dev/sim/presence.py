@@ -2,7 +2,7 @@
 """Mode Auto : quel seuil de pause sépare le jeu passif d'une absence ?
 
 Compare la moyenne sur 3 h d'horloge, des seuils fixes (30, 45, 60, 90 min) et un seuil adaptatif (2 × la médiane des pauses),
-sur 12 journées simulées pour trois rythmes de jeu. Coût : courbe mesurée le 05/11/2026 sur la partie de Romain
+sur 12 journées simulées pour trois rythmes de jeu. Coût : courbe mesurée le 05/11/2026 sur la partie du mainteneur
 (perte de production sur 24 h selon le rapport entre la cadence retenue et la vraie, à 0.8 clic/s).
 Résultat (05/11/2026) : seuil de 60 min retenu, le plus robuste ; le seuil adaptatif surestime ; tous coûtent moins de 1 %.
 Usage : python3 dev/sim/presence.py
