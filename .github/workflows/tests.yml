@@ -1,4 +1,4 @@
-# Tests du conseiller et contrôles du code, à chaque envoi sur main et sur chaque demande de fusion (Renovate)
+# Tests du conseiller et contrôles du code, à chaque envoi sur main et sur chaque demande de fusion ; job check = résultat unique à exiger sur main
 name: Tests
 on:
   push:
@@ -61,6 +61,24 @@ jobs:
         run: pipx run ruff==0.17.3 check dev/
       - name: tests de la veille
         run: python3 dev/veille/test_veille.py
+  check:
+    # 10/12/2026 : check unique à exiger sur main (un seul nom quel que soit le nombre de jobs). Il tourne toujours et
+    # échoue si un job dont il dépend n'a pas réussi : GitHub compte un check exigé sauté comme réussi. Ajouter ici
+    # tout nouveau job de la CI des demandes de fusion.
+    name: check
+    needs: [tests, controles]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Tous les jobs ont réussi
+        env:
+          RESULTATS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "Résultats : $RESULTATS"
+          if [ "$(echo "$RESULTATS" | jq -r 'map(select(. != "success")) | length')" != 0 ]; then
+            echo "::error::un job requis n'a pas réussi : $RESULTATS"; exit 1
+          fi
   prod:
     # Livraison (22/11/2026) : les clients à jour automatique tirent la branche prod,
     # avancée ici seulement quand tests et contrôles sont verts sur un envoi à main. Jamais en arrière :
