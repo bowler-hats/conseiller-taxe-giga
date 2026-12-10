@@ -1,5 +1,12 @@
 # v2.x — Conseil passif et actif, cadence de clic détectée, déposé dans ce dépôt avec ses tests et son simulateur.
 
+## Veille — 10/12/2026, droits séparés (conseiller inchangé, v2.50)
+**Le script de la veille ne tient plus aucun droit d'écriture** : le job `veille` lance `dev/veille/veille.py` en lecture seule, et un nouveau job `issues` (`issues: write`) ouvre et referme les issues sans copie du dépôt, avec le seul script écrit dans le workflow. Constats, titres, étiquettes et règles d'ouverture, de remplacement et de fermeture des issues inchangés ; la relance part après le job `issues` (quelques secondes de plus, le délai de l'environnement restant le même).
+- Corps des issues passés du job `veille` au job `issues` par un artefact gardé un jour (`actions/upload-artifact` et `actions/download-artifact`, épinglés par empreinte) ; repli sur le rapport quand le corps est vide, fait dans le job `veille`.
+- Sorties du job `veille` validées avant usage par les jobs à droits : état et empreinte de forme connue (sinon issue « en panne »), heure de fin numérique dans la relance (l'arithmétique de bash aurait exécuté une commande glissée dans une heure de fin forgée ; faille antérieure à cette version, close ici).
+- Issue « en panne » : ouverte si le job `veille` échoue, s'il est annulé après avoir commencé, ou si le job `issues` échoue ; un contrôle en attente remplacé par le suivant n'en ouvre pas. Non établi par la doc de GitHub : qu'un job annulé en cours rende ses sorties ; sinon cette annulation n'est pas signalée (la relance s'arrêtait déjà dans ce cas, le passage horaire la reprend).
+- Limite : un job `issues` en attente peut être remplacé par celui du passage suivant ; son constat revient au passage d'après.
+
 ## CI et consigne — 10/12/2026 (conseiller inchangé, v2.50)
 **Toute modification entre sur `main` par une demande de fusion**, fusionnée en squash par la session quand le nouveau job `check` est vert ; une demande sensible attend le mot du propriétaire. Aucun changement du conseil, de la veille ni des fichiers servis.
 - **Job `check`** (`tests.yml`) : dépend de `tests` et `controles`, tourne toujours et échoue si l'un des deux n'a pas réussi (échoué, annulé ou sauté) : un seul nom à exiger sur `main`.
