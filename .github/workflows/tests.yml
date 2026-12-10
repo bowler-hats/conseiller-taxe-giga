@@ -1,10 +1,9 @@
-# Tests du conseiller, contrôles du code et contrôle commun de l'organisation, à chaque envoi sur main et sur chaque demande de fusion ; job check = résultat unique à exiger sur main
+# Tests du conseiller, contrôles du code, contrôle commun de l'organisation et version, à chaque envoi sur main et sur chaque demande de fusion ; job check = résultat unique à exiger sur main
 name: Tests
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 permissions:
   contents: read
 # 04/12/2026 : un envoi plus récent sur la même branche annule l'exécution en cours ; sur main, la suivante
@@ -66,12 +65,18 @@ jobs:
     uses: bowler-hats/.github/.github/workflows/common-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
     permissions:
       contents: read
+  version:
+    # 10/12/2026 : version portée par la demande, calculée par changie (tools/pret.sh l'écrit) quand elle change un
+    # chemin livré (tools/pret.conf) ; sur main, la version sur laquelle s'ouvre le CHANGELOG et ses notes
+    uses: bowler-hats/.github/.github/workflows/version-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    permissions:
+      contents: read
   check:
     # 10/12/2026 : check unique à exiger sur main (un seul nom quel que soit le nombre de jobs). Il tourne toujours et
     # échoue si un job dont il dépend n'a pas réussi : GitHub compte un check exigé sauté comme réussi. Ajouter ici
     # tout nouveau job de la CI des demandes de fusion.
     name: check
-    needs: [tests, controles, common]
+    needs: [tests, controles, common, version]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -86,10 +91,10 @@ jobs:
           fi
   prod:
     # Livraison (22/11/2026) : les clients à jour automatique tirent la branche prod,
-    # avancée ici seulement quand tests, contrôles et contrôle commun sont verts sur un envoi à main. Jamais en arrière :
+    # avancée ici seulement quand tests, contrôles, contrôle commun et version sont verts sur un envoi à main. Jamais en arrière :
     # prod n'avance que si le commit testé la contient (comparaison « ahead ») ; un passage plus ancien qui
     # finit après un plus récent ne fait rien. Revenir : tirer main.
-    needs: [tests, controles, common]
+    needs: [tests, controles, common, version]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
