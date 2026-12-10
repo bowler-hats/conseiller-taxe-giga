@@ -1,7 +1,7 @@
 # v2.x — Conseil passif et actif, cadence de clic détectée, déposé dans ce dépôt avec ses tests et son simulateur.
 
 ## Veille — 10/12/2026, build 2026-12-09a (conseiller inchangé, v2.51)
-**Issues #24 et #26 traitées** : le build 2026-12-09a remplace « Laurent » par « le député » dans les textes du jeu (fenêtres de détection d'autoclic, texte du classement Autoclickers, deux diapositives des nouveautés, sections `#resume` et `#faq` de `/regles`). Rien d'autre ne change : barème (24 bonus), 22 règles, détection d'autoclic (code), reste de la page et fichiers à part identiques ; page et fichiers à part relus le 10/12 vers 14 h, le rapport de la veille sur ces copies ne relevait que ces textes.
+**Issues #24 et #26 traitées** : le build 2026-12-09a remplace le nom du député par « le député » dans les textes du jeu (prénom seul, ou prénom et nom dans `#faq`) (fenêtres de détection d'autoclic, texte du classement Autoclickers, deux diapositives des nouveautés, sections `#resume` et `#faq` de `/regles`). Rien d'autre ne change : barème (24 bonus), 22 règles, détection d'autoclic (code), reste de la page et fichiers à part identiques ; page et fichiers à part relus le 10/12 vers 14 h, le rapport de la veille sur ces copies ne relevait que ces textes.
 - Référence recalée hors réseau sur ces copies (`--maj-reference` avec `--fichier…`) : 9 textes changés, aucun autre écart ; passage suivant sur les mêmes copies conforme.
 
 ## v2.51 — 10/12/2026
