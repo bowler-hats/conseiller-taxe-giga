@@ -4,14 +4,15 @@
 - bookmarklet-auto.txt : favori qui charge conseiller.js depuis GitHub Pages à chaque clic (toujours à jour)
 - bookmarklet.txt    : favori autonome, version figée (le code entier dans l'adresse)
 - index.html         : page d'installation, depuis dev/page-install.html
-Usage : python3 dev/outils/build.py <version>   (ex. 2.1)
+Usage : python3 dev/outils/build.py <version>   (ex. 2.52.0 : celle de `tools/changie.sh next auto`, sans le v)
 """
 import subprocess, html, pathlib, re, sys, urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# version obligatoire, au format 2.30 : sans elle, la source recevrait 0.0, que Tampermonkey ne mettrait jamais à jour
-if len(sys.argv) < 2 or not re.fullmatch(r'\d+\.\d+', sys.argv[1]):
-    sys.exit('Usage : python3 dev/outils/build.py <version>, au format 2.30')
+# version obligatoire, au format X.Y.Z depuis le 10/12/2026 (X.Y avant, encore accepté pour reconstruire la v2.51) :
+# sans elle, la source recevrait 0.0, que Tampermonkey ne mettrait jamais à jour
+if len(sys.argv) < 2 or not re.fullmatch(r'\d+\.\d+(\.\d+)?', sys.argv[1]):
+    sys.exit('Usage : python3 dev/outils/build.py <version>, au format 2.52.0')
 version = sys.argv[1]
 # la version affichée par le panneau est écrite dans la source, à partir du seul argument de ce script
 src = re.sub(r"const VERSION = '[^']*';", f"const VERSION = '{version}';", (ROOT / 'conseiller.js').read_text(encoding='utf-8'), count=1)
