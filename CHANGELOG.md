@@ -1,5 +1,11 @@
 # v2.x — Conseil passif et actif, cadence de clic détectée, déposé dans ce dépôt avec ses tests et son simulateur.
 
+## CI et consigne — 10/12/2026 (conseiller inchangé, v2.50)
+**Toute modification entre sur `main` par une demande de fusion**, fusionnée en squash par la session quand le nouveau job `check` est vert ; une demande sensible attend le mot du propriétaire. Aucun changement du conseil, de la veille ni des fichiers servis.
+- **Job `check`** (`tests.yml`) : dépend de `tests` et `controles`, tourne toujours et échoue si l'un des deux n'a pas réussi (échoué, annulé ou sauté) : un seul nom à exiger sur `main`.
+- **`CLAUDE.md`** en anglais (dépôt public) : la consigne « pousser directement sur `main` » est retirée, remplacée par l'entrée par demande de fusion ; les blocs de passation vont dans le corps de la demande.
+- Épinglage relevé de nouveau : actions épinglées par empreinte, aucune image `docker://`, aucun workflow ne pousse sur `main` : rien à changer.
+
 ## v2.50 — 05/12/2026
 **Adresses du dépôt passées à `bowler-hats`** (dépôt transféré le 05/12 vers 4 h 40 ; GitHub Pages ne redirige pas l'ancienne adresse, qui répond 404). Aucun changement du conseil, du plan ni de l'affichage.
 - **Favori à jour** : charge `https://bowler-hats.github.io/conseiller-taxe-giga/conseiller.js` (`PAGES` de `dev/outils/build.py`). Un favori à jour posé avant cette version ne charge plus rien (« chargement impossible depuis GitHub Pages », suivi de l'erreur réseau du navigateur : la page 404 de Pages n'autorise pas la lecture depuis le jeu) : le re-glisser depuis la [page d'installation](https://bowler-hats.github.io/conseiller-taxe-giga/). Le favori figé ne charge rien à distance et marche encore.

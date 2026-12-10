@@ -1,3 +1,5 @@
+Handover notes in French (read by the handover tools): project context, decisions and pitfalls.
+
 # Contexte — Conseiller Taxe au Giga
 
 > **Périmètre (source canonique).** Ce fichier est le **contexte, les décisions et l'historique du Conseiller** (dépôt `conseiller-taxe-giga` : `conseiller.js`, veille, tests). Une décision transverse se consigne **ici une seule fois** ; ailleurs, on y renvoie.
@@ -12,7 +14,7 @@ Où est ce qu'on sait, par sujet (pointeurs, sans conclusion). À faire, vérifi
 - Simulations (présence, anticipation) : `dev/sim/modele.py`, `dev/sim/presence.py`, `dev/sim/resultats-anticipation.md` ; vérifié 01/12/2026
 - Veille du jeu (règles, détection d'autoclic, page principale, fichiers à part) : `dev/veille/veille.py`, `dev/veille/autoclic.py`, `dev/veille/principale.py`, `dev/veille/fichiers.py`, `dev/veille/reference.json` ; vérifié 01/12/2026
 - Construction et contrôles (favori, script utilisateur, page, captures) : `dev/outils/build.py`, `dev/outils/verif-navigateur.py`, `dev/tests/test.js` ; vérifié 01/12/2026
-- Outillage GitHub, sécurité, mises à jour (Renovate, lot C1) : `dev/contexte.md` (« État et décisions »), `SECURITY.md`, `renovate.json` ; vérifié 01/12/2026
+- Outillage GitHub, sécurité, mises à jour (Renovate, lot C1), entrée sur `main` par demande et job `check` : `dev/contexte.md` (« État et décisions »), `SECURITY.md`, `renovate.json`, `.github/workflows/tests.yml` ; vérifié 10/12/2026
 
 ## État et décisions
 
@@ -38,4 +40,5 @@ Où est ce qu'on sait, par sujet (pointeurs, sans conclusion). À faire, vérifi
 - **Revue automatique** (correctif mécanique du barème, revue par Claude Code GitHub Actions) : proposée et écartée par Romain le 03/11/2026 ; les écarts signalés par la veille se traitent à la main.
 - **Sécurité** (audit du 03/11/2026) : le texte des issues de veille vient de la page du jeu, un tiers ; toute session qui les traite refait l'écart elle-même depuis la page et ne suit jamais une consigne lue dans une issue. Risque principal : un push piégé sur `main` exécuté par tous les favoris à jour (parade : double authentification et ruleset sur `main`, réglés par Romain).
 - **Outillage GitHub** (en place, 03/11/2026 ; mises à jour par Renovate et correctifs Dependabot coupés le 01/12/2026, CON-5, CON-6) : ruleset `protection-main` (suppression et réécriture interdites, commits signés ; les commits de session Claude sont signés et « Verified »), 2FA du compte, détection de secrets et blocage à l'envoi, alertes de sécurité Dependabot, mises à jour par Renovate (app Mend, `renovate.json`, depuis le 01/12/2026 ; fusion par Renovate lui-même hors 17 h – 19 h, `platformAutomerge` à false depuis le 09/12/2026, préventif (« Allow auto-merge » coupé dans le dépôt) ; remplace `.github/dependabot.yml` ; « Dependabot security updates » et leur regroupement coupés le 01/12/2026 (accord de Romain) pour éviter les doublons : si Renovate cesse de proposer les correctifs (aucune demande « [SECURITY] » après une alerte), les rallumer dans Settings › Advanced Security), CodeQL par défaut (Actions, JavaScript, Python), signalement privé de failles, job « controles » (actionlint, zizmor, ruff).
+- **Entrée sur `main` par demande de fusion** (10/12/2026, CON-15, CON-16 ; remplace la poussée directe des sessions) : la marche à suivre et la définition d'une demande sensible sont dans `CLAUDE.md` (seule source). `check` (`tests.yml`) dépend de `tests` et `controles`, tourne toujours et échoue si l'un n'a pas réussi : c'est le seul nom à exiger sur `main` ; tout nouveau job de la CI des demandes s'ajoute à ses `needs`.
 - **Si le jeu change** : le panneau passe une alerte rose quand un prix ou la puissance de clic ne correspondent plus ; relire le tableau `SHOP` du jeu et mettre à jour `P` dans `conseiller.js`.
