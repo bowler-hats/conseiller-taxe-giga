@@ -1,52 +1,31 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Mises à jour proposées le 1er du mois, regroupées ; fusion automatique par Renovate lui-même (platformAutomerge à false : si « Allow auto-merge » était activé, la fusion native de GitHub serait mise en file dès la création de la demande et ne tiendrait pas l'horaire), hors 17 h – 19 h (Renovate compte à l'heure ; couvre la fenêtre de combat 17 h 25 – 18 h 30) pour les actions et les dépendances de test, sauf versions majeures ; failles : propositions immédiates (vulnerabilityAlerts, actif par défaut, hors calendrier)",
+  "description": [
+    "Extends the organization's preset (3-day delay, weekly grouped non-major updates merged by Renovate once green, majors and security fixes never merged by themselves). This repository keeps its own: Paris time zone, since its merge hours are local; Renovate merges only outside 17:00-19:00 (it counts whole hours; this covers the daily 17:25-18:30 window when nothing is pushed or merged to main or prod); only GitHub Actions and the test dependencies of dev/tests are tracked, and ignorePaths replaces the preset's, which skips every tests folder. Lock file maintenance, which the preset merges by itself, does not merge by itself here: this repository never had it."
+  ],
   "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "github>bowler-hats/.github:renovate-config"
   ],
   "enabledManagers": [
     "github-actions",
     "npm"
   ],
   "timezone": "Europe/Paris",
-  "schedule": [
-    "* 0-12 1 * *"
-  ],
-  "minimumReleaseAge": "7 days",
   "automergeSchedule": [
     "* 0-16 * * *",
     "* 19-23 * * *"
   ],
   "platformAutomerge": false,
+  "ignorePaths": [
+    "**/node_modules/**"
+  ],
   "packageRules": [
     {
-      "description": "Un groupe par famille, comme sous Dependabot",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "groupName": "actions"
-    },
-    {
-      "matchManagers": [
-        "npm"
-      ],
-      "groupName": "tests"
-    },
-    {
-      "description": "Fusion automatique si les tests sont verts ; une version majeure attend le mainteneur",
-      "matchManagers": [
-        "github-actions",
-        "npm"
-      ],
+      "description": "Lock file maintenance never merges by itself here (the preset's rule would merge it; this later rule wins).",
       "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "digest",
-        "pin",
-        "pinDigest"
+        "lockFileMaintenance"
       ],
-      "automerge": true
+      "automerge": false
     }
   ]
 }
