@@ -1,3 +1,9 @@
+# Changelog
+
+Newest version first. Each version: `## vX.Y.Z (YYYY-MM-DD)`, then two sentences.
+
+## Earlier history: versions X.Y (up to v2.51), notes kept in French as written
+
 # v2.x — Conseil passif et actif, cadence de clic détectée, déposé dans ce dépôt avec ses tests et son simulateur.
 
 ## Outillage — 10/12/2026, règles communes de l'organisation (conseiller inchangé, v2.51)

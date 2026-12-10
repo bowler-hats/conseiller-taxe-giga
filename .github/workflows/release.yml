@@ -1,0 +1,14 @@
+# Versions of this repository (rule 7 of the organization): after a merge to main, the version CHANGELOG.md opens on,
+# computed by changie in the pull request (tools/pret.sh), is tagged and published as an immutable GitHub release, by
+# the organization's shared workflow called at a pinned commit that Renovate advances. A push that changes no version
+# publishes nothing. Its only right: contents: write, for the tag and the release.
+name: release
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  version:
+    uses: bowler-hats/.github/.github/workflows/version.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    permissions:
+      contents: write # tag and GitHub release
