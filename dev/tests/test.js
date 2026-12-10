@@ -524,7 +524,6 @@ const every = (n, from, to) => Array.from({ length: Math.round((to - from) * n) 
     w.close();
   }
 
-  fails++; console.log('ÉCHEC essai temporaire : le job check doit passer au rouge');
   console.log(fails ? `\n${fails} échec(s)` : '\nTout est passé');
   process.exit(fails ? 1 : 0);
 })();
