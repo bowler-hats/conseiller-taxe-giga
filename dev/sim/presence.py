@@ -8,11 +8,15 @@ Résultat (05/11/2026, règle d'avant la v2.46 : les `seuil` premières minutes 
 retenu, le plus robuste ; le seuil adaptatif surestime ; tous coûtent moins de 1 %.
 Règle modélisée depuis le 15/12/2026 (CON-4) : celle de la v2.46 de conseiller.js, où une pause plus longue que le seuil est
 écartée en entier (minutes sans clic comptées à 0 seulement si la pause finit avant le seuil, et nuit ou réunion hors moyenne).
-Recoupée avec une transcription de `pastMinutes()` et `cadence()` sur 2185 points : 2183 à moins de 2 %, les deux autres
-tombent sur une pause en cours d'exactement 60 min (le code écarte alors la pause pendant la minute du clic, la simulation
-la compte). Résultat (15/12/2026, graine 7) : pour des pauses de 10 min entre séries le seuil de 60 min reste bon (×1.11,
-coût 0.10 %), mais à 20 et 35 min il surestime (×1.42 et ×2.34 en médiane, coût 0.73 % et 5.8 % sur 24 h) ; 90 min fait
-mieux (×1.28 et ×1.75, 0.55 % et 2.7 %). Le « plus robuste » du 05/11 ne tient plus : décision laissée au mainteneur.
+Recoupée avec une transcription de `pastMinutes()` qui prend les 180 dernières minutes comptées et ignore la minute en cours
+(le code en prend 179 plus la minute en cours, d'où des écarts de quelques % sur une rafale) : sur 2185 points, 2183 à moins de
+2 %, les deux autres sur une pause en cours d'exactement 60 min, où le code est de toute façon « absent ».
+Limite de la référence (15/12/2026) : `vrai` compte comme présence toutes les pauses de `journees()`, même celles que la règle
+écarte (absence, aucun clic prévu) ; les seuils bas y sont donc pénalisés par construction, et le classement ci-dessous (les
+seuils plus hauts semblent meilleurs : à des pauses de 20 et 35 min, 60 min donne ×1.42 et ×2.34, 90 min ×1.28 et ×1.75) ne dit
+rien du seuil à garder. Avec une référence cohérente avec la règle (clics prévus contre clics réels sur 24 h, Auto muet quand le
+code dit « absent »), 60 min vaut 90 min : ×1.40, ×1.58, ×2.13 contre ×1.48, ×1.66, ×2.09 pour des pauses de 10, 20 et 35 min.
+Le « plus robuste » du 05/11 n'est donc ni confirmé ni infirmé : mesure à refaire avec cette référence (CON-27).
 Usage : python3 dev/sim/presence.py
 """
 import random, statistics as st, bisect
@@ -52,7 +56,7 @@ def estime(m, k, seuil):
     return tot / 60 / max(n, 30)
 def seuil_adapt(m, k):
     # 2 × la médiane des pauses entre séries terminées des dernières 24 h, borné à 20-90 min
-    lo = max(0, k - 1440); seq = [0 if x is None else x for x in m[lo:k]]; gaps = []; run = 0; seen = False
+    lo = max(0, k - 1439); seq = [0 if x is None else x for x in m[lo:k]]; gaps = []; run = 0; seen = False
     for x in seq:
         if x: 
             if seen and run: gaps.append(run)
