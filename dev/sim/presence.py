@@ -4,7 +4,15 @@
 Compare la moyenne sur 3 h d'horloge, des seuils fixes (30, 45, 60, 90 min) et un seuil adaptatif (2 × la médiane des pauses),
 sur 12 journées simulées pour trois rythmes de jeu. Coût : courbe mesurée le 05/11/2026 sur la partie du mainteneur
 (perte de production sur 24 h selon le rapport entre la cadence retenue et la vraie, à 0.8 clic/s).
-Résultat (05/11/2026) : seuil de 60 min retenu, le plus robuste ; le seuil adaptatif surestime ; tous coûtent moins de 1 %.
+Résultat (05/11/2026, règle d'avant la v2.46 : les `seuil` premières minutes de toute pause comptaient) : seuil de 60 min
+retenu, le plus robuste ; le seuil adaptatif surestime ; tous coûtent moins de 1 %.
+Règle modélisée depuis le 15/12/2026 (CON-4) : celle de la v2.46 de conseiller.js, où une pause plus longue que le seuil est
+écartée en entier (minutes sans clic comptées à 0 seulement si la pause finit avant le seuil, et nuit ou réunion hors moyenne).
+Recoupée avec une transcription de `pastMinutes()` et `cadence()` sur 2185 points : 2183 à moins de 2 %, les deux autres
+tombent sur une pause en cours d'exactement 60 min (le code écarte alors la pause pendant la minute du clic, la simulation
+la compte). Résultat (15/12/2026, graine 7) : pour des pauses de 10 min entre séries le seuil de 60 min reste bon (×1.11,
+coût 0.10 %), mais à 20 et 35 min il surestime (×1.42 et ×2.34 en médiane, coût 0.73 % et 5.8 % sur 24 h) ; 90 min fait
+mieux (×1.28 et ×1.75, 0.55 % et 2.7 %). Le « plus robuste » du 05/11 ne tient plus : décision laissée au mainteneur.
 Usage : python3 dev/sim/presence.py
 """
 import random, statistics as st, bisect
@@ -27,12 +35,16 @@ def journees(jours, pause_moy, rng):
         m += [None] * rng.randint(420, 540)  # nuit
     return m
 def estime(m, k, seuil):
-    # remonte au plus 24 h ; minutes comptées : présentes ou absentes (panneau ouvert), sauf au-delà du seuil dans une pause sans clic
-    lo = max(0, k - 1440); seq = [0 if x is None else x for x in m[lo:k]]
-    cnt = [True] * len(seq); run = 0
-    for i, x in enumerate(seq):
-        run = run + 1 if x == 0 else 0
-        if seuil is not None and run > seuil: cnt[i] = False
+    # remonte au plus 24 h ; minutes comptées : présentes ou absentes (panneau ouvert), sauf une pause sans clic plus longue
+    # que le seuil, écartée en entier (règle de la v2.46 de conseiller.js ; avant, ses `seuil` premières minutes comptaient)
+    lo = max(0, k - 1439); seq = [0 if x is None else x for x in m[lo:k]]   # 1439 min : `k > m0 - JOUR` dans pastMinutes()
+    cnt = [True] * len(seq); i = 0
+    while i < len(seq):
+        if seq[i] != 0: i += 1; continue
+        j = i
+        while j < len(seq) and seq[j] == 0: j += 1
+        if seuil is not None and j - i > seuil: cnt[i:j] = [False] * (j - i)   # la pause en cours (fin de seq) est jugée de même
+        i = j
     tot = n = 0
     for i in range(len(seq) - 1, -1, -1):
         if cnt[i]: tot += seq[i]; n += 1
@@ -53,7 +65,7 @@ for pause_moy in (10, 20, 35):
     pres = [x for x in m if x is not None]; vrai = sum(pres) / 60 / len(pres)
     pts = [k for k in range(2880, len(m), 7) if m[k] is not None]
     print(f"\npauses de {pause_moy} min en moyenne entre séries · vraie cadence de présence {vrai:.2f}/s")
-    for nom, f in [('horloge 3 h (actuel)', lambda k, m=m: estime(m, k, None)), ('seuil 30 min', lambda k, m=m: estime(m, k, 30)), ('seuil 45 min', lambda k, m=m: estime(m, k, 45)),
+    for nom, f in [('horloge 3 h (sans seuil)', lambda k, m=m: estime(m, k, None)), ('seuil 30 min', lambda k, m=m: estime(m, k, 30)), ('seuil 45 min', lambda k, m=m: estime(m, k, 45)),
                    ('seuil 60 min', lambda k, m=m: estime(m, k, 60)), ('seuil 90 min', lambda k, m=m: estime(m, k, 90)), ('seuil adaptatif', lambda k, m=m: estime(m, k, seuil_adapt(m, k)))]:
         r = [f(k) / vrai for k in pts]; c = [cout(x) for x in r]
         print(f"  {nom:<22} médiane ×{st.median(r):.2f} · surestimé ×1.5+ {100*sum(x>=1.5 for x in r)/len(r):4.1f} % du temps · ×2+ {100*sum(x>=2 for x in r)/len(r):4.1f} % · coût moyen {st.mean(c):+.3f} %")
