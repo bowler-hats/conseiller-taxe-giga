@@ -2,6 +2,9 @@
 
 Newest version first. Each version: `## vX.Y.Z (YYYY-MM-DD)`, then two sentences.
 
+## v2.51.1 (2026-12-15)
+Corrects a code comment that called the one-hour absence threshold the most robust one tried. The simulation shows no threshold between 30 and 120 minutes dominating, so one hour stays as a compromise.
+
 ## Earlier history: versions X.Y (up to v2.51), notes kept in French as written
 
 # v2.x — Conseil passif et actif, cadence de clic détectée, déposé dans ce dépôt avec ses tests et son simulateur.
