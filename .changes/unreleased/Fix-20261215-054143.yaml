@@ -1,3 +1,0 @@
-kind: Fix
-body: Corrects a code comment that called the one-hour absence threshold the most robust one tried. The simulation shows no threshold between 30 and 120 minutes dominating, so one hour stays as a compromise.
-time: 2026-12-15T05:41:43.545525737Z
