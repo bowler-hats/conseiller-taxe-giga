@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mode Auto : quel seuil de pause sépare le jeu passif d'une absence ?
 
-Compare la moyenne sur 3 h d'horloge, des seuils fixes (30, 45, 60, 90 min) et un seuil adaptatif (2 × la médiane des pauses),
+Compare la moyenne sur 3 h d'horloge, des seuils fixes (30, 45, 60, 90 et, pour la référence cohérente, 120 min) et un seuil adaptatif (2 × la médiane des pauses),
 sur 12 journées simulées pour trois rythmes de jeu. Coût : courbe mesurée le 05/11/2026 sur la partie du mainteneur
 (perte de production sur 24 h selon le rapport entre la cadence retenue et la vraie, à 0.8 clic/s).
 Résultat (05/11/2026, règle d'avant la v2.46 : les `seuil` premières minutes de toute pause comptaient) : seuil de 60 min
@@ -11,12 +11,16 @@ Règle modélisée depuis le 15/12/2026 (CON-4) : celle de la v2.46 de conseille
 Recoupée avec une transcription de `pastMinutes()` qui prend les 180 dernières minutes comptées et ignore la minute en cours
 (le code en prend 179 plus la minute en cours, d'où des écarts de quelques % sur une rafale) : sur 2185 points, 2183 à moins de
 2 %, les deux autres sur une pause en cours d'exactement 60 min, où le code est de toute façon « absent ».
-Limite de la référence (15/12/2026) : `vrai` compte comme présence toutes les pauses de `journees()`, même celles que la règle
-écarte (absence, aucun clic prévu) ; les seuils bas y sont donc pénalisés par construction, et le classement ci-dessous (les
-seuils plus hauts semblent meilleurs : à des pauses de 20 et 35 min, 60 min donne ×1.42 et ×2.34, 90 min ×1.28 et ×1.75) ne dit
-rien du seuil à garder. Avec une référence cohérente avec la règle (clics prévus contre clics réels sur 24 h, Auto muet quand le
-code dit « absent »), 60 min vaut 90 min : ×1.40, ×1.58, ×2.13 contre ×1.48, ×1.66, ×2.09 pour des pauses de 10, 20 et 35 min.
-Le « plus robuste » du 05/11 n'est donc ni confirmé ni infirmé : mesure à refaire avec cette référence (CON-27).
+Référence cohérente avec la règle (CON-27, 15/12/2026) : à chaque point où le code dit « présent », clics prévus (cadence estimée
+× minutes où Auto joue sur les 24 h suivantes) contre clics réels. Lecture (A), celle du code : les `seuil` premières minutes de
+toute pause comptent comme jouées, la pause n'étant jugée absence qu'après coup. Lecture (B) : Auto muet sur toute pause plus
+longue que le seuil, un oracle que le code ne peut pas suivre ; elle ne sert que d'indication (le seuil le plus bas y gagne par
+construction). Résultat sous (A) : aucun seuil de 30 à 120 min ne domine ; 60 min a le coût le plus bas à pauses de 20 min, à
+0,2 point du meilleur à 10 min et à 0,5 point à 35 min ; tous surestiment de ×1.3 à ×2.6. Réserves : la courbe `COUT` mesurée sur
+un rapport de cadences est appliquée ici à un rapport de volumes, les pauses exponentielles sont un modèle non validé, et les
+écarts de 0,2 à 0,5 point ne portent pas de dispersion (moyenne de 5 graines). 60 min reste donc un compromis, pas « le plus
+robuste ». Premier essai du 15/12 (`vrai` = toutes les pauses comptées présentes) : bloc ci-dessous gardé pour mémoire, il
+pénalise les seuils bas par construction.
 Usage : python3 dev/sim/presence.py
 """
 import random, statistics as st, bisect
@@ -73,3 +77,26 @@ for pause_moy in (10, 20, 35):
                    ('seuil 60 min', lambda k, m=m: estime(m, k, 60)), ('seuil 90 min', lambda k, m=m: estime(m, k, 90)), ('seuil adaptatif', lambda k, m=m: estime(m, k, seuil_adapt(m, k)))]:
         r = [f(k) / vrai for k in pts]; c = [cout(x) for x in r]
         print(f"  {nom:<22} médiane ×{st.median(r):.2f} · surestimé ×1.5+ {100*sum(x>=1.5 for x in r)/len(r):4.1f} % du temps · ×2+ {100*sum(x>=2 for x in r)/len(r):4.1f} % · coût moyen {st.mean(c):+.3f} %")
+
+def lignes(seuil, pm, graine, jours, lecture):
+    m = journees(jours, pm, random.Random(graine)); N = len(m)
+    z = [0 if x is None else x for x in m]; rang = [0] * N; long = [0] * N; i = 0
+    while i < N:
+        if z[i]: i += 1; continue
+        j = i
+        while j < N and z[j] == 0: j += 1
+        for t in range(i, j): rang[t] = t - i + 1; long[t] = j - i
+        i = j
+    r = []
+    for k in range(2880, N - 1440, 7):
+        if rang[k] > seuil: continue   # le code dit « absent » : Auto muet
+        reel = sum(z[k:k + 1440])
+        actif = sum(1 for t in range(k, k + 1440) if (rang[t] <= seuil if lecture == 'A' else long[t] <= seuil))
+        if reel: r.append(estime(m, k, seuil) * 60 * actif / reel)
+    return st.median(r), st.mean(cout(x) for x in r)
+print("\nRéférence cohérente (clics prévus / clics réels sur 24 h ; médiane du rapport, coût moyen ; 5 graines)")
+for lecture in 'AB':
+    for pm in (10, 20, 35):
+        for seuil in (30, 45, 60, 90, 120):
+            v = [lignes(seuil, pm, g, 12, lecture) for g in range(7, 12)]
+            print(f"  ({lecture}) pauses {pm:>2} min · seuil {seuil:>3} : ×{st.mean(x[0] for x in v):.2f} · coût {st.mean(x[1] for x in v):+.3f} %")

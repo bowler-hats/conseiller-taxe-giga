@@ -3,7 +3,7 @@
   if (!/^(taxe-au-giga\.fr|localhost|127\.0\.0\.1)$/.test(location.hostname)) { alert('Conseiller : à lancer sur taxe-au-giga.fr'); return; }
   if (window.__tagAdv) { window.__tagAdv.stop(); return; }
 
-  const VERSION = '2.51'; // écrite par dev/outils/build.py <version>
+  const VERSION = '2.51.1'; // écrite par dev/outils/build.py <version>
 
   // Barème recopié du code du jeu le 03/11/2026 (Décret porté à +100000 par clic au build 2026-11-03h), identique au build 2026-11-04n.
   // prix = arrondi_sup(base × 1,15^possédés) ; rate = visites/s ; click = visites en plus par clic ; pct = part de la production ajoutée à chaque clic.
@@ -87,7 +87,7 @@
   // Mode Auto : moyenne des clics sur les 3 dernières heures de présence, cherchées sur 24 h et comptées sur 30 min au moins.
   // Présence : minutes où le panneau tournait, sauf au-delà d'1 h sans aucun clic (nuit, réunion : absence, pas jeu passif).
   // Des séries espacées donnent ainsi une cadence stable, la même pendant et entre les séries, et retrouvée dès le retour
-  // d'une absence. Seuil d'1 h choisi par simulation (dev/sim/presence.py) : le plus robuste des seuils essayés.
+  // d'une absence. Seuil d'1 h : compromis retenu par simulation (dev/sim/presence.py), sans seuil qui domine sur 30 à 120 min.
   // Série en cours (colonne « En direct » seulement) : cadence sur les 5 dernières secondes (fenêtre glissante, ou depuis le
   // premier clic de la série s'il date de moins de 5 s, 1 s au moins) ; série interrompue après 5 s sans clic.
   // Compteur par minute (0 = minute observée sans clic), gardé dans le navigateur pour survivre à un rechargement.
