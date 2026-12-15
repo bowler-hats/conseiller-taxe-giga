@@ -1,26 +1,20 @@
 """Fichiers à part du jeu : modules du boss et du globe, page /regles. Ce que la veille en suit, et quand elle les lit.
 
-Chacun demande des requêtes de plus au site. Quand (décision du mainteneur du 20/11/2026, mesures dans `dev/contexte.md`) :
-- module du boss : à chaque passage tant que sa version ?v= dans la page diffère de la référence (déploiement pas encore
-  recalé ; sauf après ESSAIS échecs de suite), et une fois par jour dans la plage PLAGE ;
-- page /regles et module du globe : une fois par jour dans la plage PLAGE ; le globe tant que SUIVI_GLOBE est vrai ;
-- tous à chaque envoi sur main qui touche la veille, et sur demande (lancement manuel, recalage) ;
-- un fichier qui n'a pas pu être lu est relu au passage suivant (rattrapage), au plus ESSAIS fois de suite ; au-delà,
-  l'échec est signalé (issue) et le fichier attend la plage du jour suivant.
+Chacun demande des requêtes de plus au site. Quand (décision du mainteneur du 15/12/2026 : le jeu ne bouge plus) : tous
+les fichiers suivis à chaque passage de la veille (deux par jour à heure fixe, et à chaque envoi sur main qui touche la
+veille) ; le module du globe tant que SUIVI_GLOBE est vrai. Un fichier qui n'a pas pu être lu est relu dans le même
+passage (nouvel essai du workflow 15 min plus tard, compteur d'échecs de suite passé par --rattrapage) ; au ESSAIS-ième
+échec de suite, l'échec est signalé (issue).
 Ce qui est suivi : dans chaque module, des zones de code (fonctions nommées, inventaires d'instructions) lues avec le
 lecteur et la normalisation d'autoclic.py, et une empreinte du fichier entier normalisé (un changement ailleurs est vu,
 sans copie du fichier) ; dans /regles, le texte de chaque section suivie, et la liste des sections.
 Les noms des zones sont aussi ceux des écarts dans les rapports.
 """
-import datetime, hashlib, html.parser, re
+import hashlib, html.parser, re
 
 import autoclic, principale
 
-# plage du jour (heure UTC) : 16 min, plus que l'écart entre deux passages (15,3 min mesurées le 20/11/2026), pour que
-# chaque jour en ait au moins un ; juste après le lancement horaire de secours (:07), qui remet l'état à zéro, pour que
-# les rattrapages (≈ 15 min chacun) tiennent avant le suivant
-PLAGE = (datetime.time(3, 8), datetime.time(3, 24))
-ESSAIS = 3  # échecs de suite d'un même fichier avant le signalement
+ESSAIS = 3  # échecs de suite d'un même fichier avant le signalement (essais d'un même passage)
 SUIVI_GLOBE = True  # module du globe : suivi tant qu'il sert ; à passer à False quand il ne sert plus (décision du 20/11/2026)
 
 # fichier → (libellé, {partie: adresse}, passage de la page qui porte sa version ?v=)
@@ -190,10 +184,16 @@ def manques(cle, r):
     return out
 
 
-# ---------- quand lire ----------
+# ---------- quoi lire ----------
+
+def suivis():
+    """Fichiers lus à chaque passage."""
+    return [k for k in FICHIERS if k != 'globe' or SUIVI_GLOBE]
+
 
 def rattrapage_lu(s):
-    """« boss:1,regles:2 » → {'boss': 1, 'regles': 2} ; toute autre forme est ignorée (entrée du lancement)."""
+    """« boss:1,regles:2 » → {'boss': 1, 'regles': 2} : échecs de suite rendus par l'essai précédent du passage ; toute
+    autre forme est ignorée."""
     out = {}
     for x in (s or '').split(','):
         m = re.fullmatch(r'\s*(boss|globe|regles):([1-9])\s*', x)
@@ -204,28 +204,6 @@ def rattrapage_lu(s):
 
 def rattrapage_ecrit(r):
     return ','.join(f'{k}:{v}' for k, v in sorted(r.items()) if v)
-
-
-def dans_plage(maintenant):
-    t = maintenant.astimezone(datetime.timezone.utc).time()
-    return PLAGE[0] <= t < PLAGE[1]
-
-
-def a_lire(maintenant, tous, rattrapage, version_page, version_ref):
-    """{fichier: raison} des fichiers à télécharger ce passage."""
-    suivis = [k for k in FICHIERS if k != 'globe' or SUIVI_GLOBE]
-    if tous:
-        return {k: 'demandé' for k in suivis}
-    out = {}
-    if dans_plage(maintenant):
-        out = {k: 'plage du jour' for k in suivis}
-    # ni l'un ni l'autre au-delà de ESSAIS échecs de suite : le fichier attend alors la plage du jour suivant
-    if version_page and version_ref and version_page != version_ref and rattrapage.get('boss', 0) < ESSAIS:
-        out.setdefault('boss', 'version ?v= différente de la référence')
-    for k, n in rattrapage.items():
-        if k in suivis and n < ESSAIS:
-            out.setdefault(k, f'rattrapage (échec {n} de suite)')
-    return out
 
 
 def adresses(cle, versions):

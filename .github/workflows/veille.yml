@@ -3,41 +3,23 @@
 # pas changé.
 # Écart → une issue (une seule par constat ; un constat nouveau remplace l'issue ouverte) ; retour à la normale → issues
 # de veille refermées.
-# Page inaccessible (le site bloque parfois les robots quand son trafic monte) : un seul essai, puis la relance suivante est
-# sautée (passage sans requête au site) ; l'issue n'est ouverte qu'au deuxième échec de suite. L'état passe d'un passage
-# au suivant par les entrées du lancement (sauter, echecs).
-# Fichiers à part (modules du boss et du globe, /regles ; dev/veille/fichiers.py) : lus une fois par jour, le module du
-# boss aussi tant que sa version ?v= diffère de la référence (sauf après trois échecs de suite), tous à un envoi sur main
-# qui touche la veille ou sur demande (entrée fichiers) ;
-# un fichier non lu est relu aux passages suivants (entrée rattrapage), et signalé au troisième échec de suite. Leurs
-# issues portent l'étiquette veille-fichiers, tenues à part de celles de la page principale.
+# Cadence (décision du mainteneur du 15/12/2026, le jeu ne bouge plus) : deux passages par jour à heure fixe (03:23 et
+# 15:23 UTC), plus un à chaque envoi sur main qui touche la veille. Un créneau que GitHub n'a pas servi est relancé par
+# un planificateur externe (workflow_dispatch, sans entrée) : un passage ainsi lancé fait exactement la même chose.
+# Chaque passage lit tout : page principale et fichiers à part (modules du boss et du globe, /regles ;
+# dev/veille/fichiers.py). Leurs issues portent l'étiquette veille-fichiers, tenues à part de celles de la page principale.
+# Échecs, sans état d'un passage à l'autre : page inaccessible (le site bloque parfois les robots quand son trafic monte)
+# ou fichier à part non lu → nouvel essai dans le même job 15 min plus tard, trois essais au plus ; le nombre d'échecs
+# d'accès de suite et le rattrapage (échecs de suite par fichier) passent d'un essai au suivant. La page inaccessible
+# est signalée (issue) au deuxième échec de suite, un fichier à part au troisième.
 # Droits (10/12/2026, migration B1) : le job veille lance le script du dépôt sans aucun droit d'écriture ; le job
 # issues tient issues: write et n'exécute que le script écrit ici, sans copie du dépôt (corps des issues passés en artefact).
-# Cadence : la veille se relance elle-même après le délai de l'environnement « attente-veille » (réglé dans
-# Settings → Environments), la planification de GitHub n'étant pas fiable ; le passage horaire sert de secours
-# pour relancer la chaîne si elle casse.
 name: Veille du jeu
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '23 3 * * *'
+    - cron: '23 15 * * *'
   workflow_dispatch:
-    inputs:
-      sauter:
-        description: Passage sans requête au site (après un échec)
-        type: boolean
-        default: false
-      echecs:
-        description: Échecs d'accès de suite avant ce passage
-        type: string
-        default: '0'
-      rattrapage:
-        description: Fichiers à part à relire après un échec, avec leur nombre d'échecs de suite (boss:1,regles:2)
-        type: string
-        default: ''
-      fichiers:
-        description: Lire aussi tous les fichiers à part (modules du boss et du globe, /regles)
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths: ['dev/veille/**', '.github/workflows/veille.yml', 'conseiller.js']
@@ -46,12 +28,11 @@ permissions:
 jobs:
   veille:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # trois essais de 5 min au plus, séparés de deux attentes de 15 min : 45 min au pire
+    timeout-minutes: 50
     permissions:
       contents: read
     # contrôles l'un après l'autre : celui en cours n'est jamais annulé, un contrôle en attente est remplacé par le suivant
-    # (son relais de relance s'arrête faute d'heure de fin, celui du suivant prend la suite) ; un lancement manuel passe
-    # tout de suite, même pendant l'attente de la relance
     concurrency:
       group: veille-controle
       cancel-in-progress: false
@@ -59,7 +40,6 @@ jobs:
       fin: ${{ steps.fin.outputs.t }}
       etat: ${{ steps.v.outputs.etat }}
       echecs: ${{ steps.v.outputs.echecs }}
-      rattrapage: ${{ steps.v.outputs.rattrapage }}
       empreinte: ${{ steps.v.outputs.empreinte }}
       sujet: ${{ steps.v.outputs.sujet }}
       fichiers_etat: ${{ steps.v.outputs.fichiers_etat }}
@@ -71,46 +51,49 @@ jobs:
           persist-credentials: false
       - name: Comparer le jeu et le conseiller
         id: v
-        env:
-          SAUTER: ${{ inputs.sauter }}
-          AVANT: ${{ inputs.echecs }}
-          RATT: ${{ inputs.rattrapage }}
-          TOUS: ${{ github.event_name == 'push' || inputs.fichiers == true }}
         run: |
-          case "$AVANT" in ''|*[!0-9]*) AVANT=0 ;; esac
-          AVANT=$((10#$AVANT))
-          case "$RATT" in *[!a-z0-9:,]*) RATT='' ;; esac
-          if [ "$SAUTER" = true ]; then
-            echo "Passage sauté après un échec d'accès : aucune requête au site." >> "$GITHUB_STEP_SUMMARY"
-            { echo "etat=saute"; echo "echecs=$AVANT"; echo "rattrapage=$RATT"; echo "fichiers_etat=rien"; } >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          # un seul essai : après un échec, c'est la relance suivante qui est sautée
-          # fichiers à part : lus selon la plage du jour, la version du module du boss et le rattrapage ; tous à un
-          # envoi sur main ou sur demande
-          tous=(); if [ "$TOUS" = true ]; then tous=(--tous); fi
-          # le script ne peut pas tourner jusqu'au délai du job sans rien dire : 5 min au plus (une lecture complète dure
-          # quelques secondes), puis état « erreur », traité comme une panne
-          rc=0
-          timeout 300 python3 dev/veille/veille.py --corps corps.md --corps-fichiers corps-fichiers.md --rattrapage "$RATT" "${tous[@]}" > rapport.md || rc=$?
-          etat=$(grep -o '^etat=.*' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
-          if [ "$rc" = 124 ] || [ -z "$etat" ]; then
-            { echo "## Veille en panne"; echo; echo "Le script n'a pas rendu d'état (code de sortie $rc ; 124 = délai de 300 s)."; } > rapport.md
+          # jusqu'à trois essais : un nouvel essai 15 min plus tard si la page est inaccessible ou si un fichier à part
+          # n'a pas pu être lu ; chaque essai écrit ses sorties dans un fichier à lui, seules celles du dernier vont dans
+          # $GITHUB_OUTPUT (rapport et corps d'issue du dernier essai aussi)
+          ECHECS=0; RATT=''
+          for essai in 1 2 3; do
+            sorties=$(mktemp)
             : > corps.md; : > corps-fichiers.md
-            # la dernière valeur écrite l'emporte : celles du script, s'il en a écrit, sont remplacées
-            { echo; echo "etat=erreur"; echo "empreinte=panne-$rc"; echo "sujet="; echo "fichiers_etat=rien"; echo "fichiers_etiquettes="; echo "fichiers_complet=false"; echo "rattrapage=$RATT"; } >> "$GITHUB_OUTPUT"
-            etat=erreur
-          fi
-          if [ "$etat" = inaccessible ]; then echo "echecs=$((AVANT + 1))" >> "$GITHUB_OUTPUT"; else echo "echecs=0" >> "$GITHUB_OUTPUT"; fi
+            # le script ne peut pas tourner jusqu'au délai du job sans rien dire : 5 min au plus (une lecture complète
+            # dure quelques secondes), puis état « erreur », traité comme une panne
+            rc=0
+            GITHUB_OUTPUT="$sorties" timeout 300 python3 dev/veille/veille.py --corps corps.md --corps-fichiers corps-fichiers.md --rattrapage "$RATT" > rapport.md || rc=$?
+            # « || true » : sans ligne etat=, grep échoue ; avec pipefail, l'étape s'arrêterait avant le garde-fou
+            etat=$(grep -o '^etat=.*' "$sorties" | tail -1 | cut -d= -f2 || true)
+            if [ "$rc" = 124 ] || [ -z "$etat" ]; then
+              { echo "## Veille en panne"; echo; echo "Le script n'a pas rendu d'état (code de sortie $rc ; 124 = délai de 300 s)."; } > rapport.md
+              : > corps.md; : > corps-fichiers.md
+              # la dernière valeur écrite l'emporte : celles du script, s'il en a écrit, sont remplacées
+              { echo; echo "etat=erreur"; echo "empreinte=panne-$rc"; echo "sujet="; echo "fichiers_etat=rien"; echo "fichiers_etiquettes="; echo "fichiers_complet=false"; echo "rattrapage=$RATT"; } >> "$sorties"
+              etat=erreur
+            fi
+            if [ "$etat" = inaccessible ]; then ECHECS=$((ECHECS + 1)); else ECHECS=0; fi
+            echo "echecs=$ECHECS" >> "$sorties"
+            RATT=$(grep -o '^rattrapage=.*' "$sorties" | tail -1 | cut -d= -f2- || true)
+            case "$RATT" in *[!a-z0-9:,]*) RATT='' ;; esac
+            # rattrapage non vide après une lecture des fichiers à part : l'un d'eux n'a pas pu être lu
+            if [ "$etat" != inaccessible ] && { [ "$etat" = erreur ] || [ -z "$RATT" ]; }; then break; fi
+            # deuxième échec d'accès de suite : signalé tout de suite, sans troisième essai
+            if [ "$etat" = inaccessible ] && [ "$ECHECS" -ge 2 ]; then break; fi
+            if [ "$essai" -lt 3 ]; then
+              { cat rapport.md; echo; echo "Essai $essai sur 3 : page inaccessible ou fichier à part non lu ; nouvel essai dans 15 min."; echo; } >> "$GITHUB_STEP_SUMMARY"
+              sleep 900
+            fi
+          done
+          cat "$sorties" >> "$GITHUB_OUTPUT"
           # rapport (contenu tiers) dans le résumé seulement, jamais sur la sortie standard : pas de commandes « :: » injectables
           cat rapport.md >> "$GITHUB_STEP_SUMMARY"
       - name: Préparer les corps d'issue
         # corps vide (panne, erreur, page inaccessible) : le rapport le remplace, comme avant la séparation
-        if: steps.v.outputs.etat != 'saute'
         run: |
           if [ ! -s corps.md ]; then cp rapport.md corps.md; fi
           if [ ! -s corps-fichiers.md ]; then cp rapport.md corps-fichiers.md; fi
       - name: Transmettre les corps d'issue au job issues
-        if: steps.v.outputs.etat != 'saute'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: corps-veille
@@ -130,8 +113,6 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      fin: ${{ steps.fin.outputs.t }}
     permissions:
       issues: write            # ouvrir, commenter, refermer les issues de veille et créer leurs étiquettes, rien d'autre
     # un passage à la fois sur les issues (pas de doublon) ; un passage en attente est remplacé par le suivant
@@ -142,13 +123,13 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Récupérer les corps d'issue
-        if: needs.veille.result == 'success' && needs.veille.outputs.etat != 'saute'
+        if: needs.veille.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: corps-veille
           path: .
       - name: Ouvrir ou refermer les issues de veille
-        if: needs.veille.result == 'success' && needs.veille.outputs.etat != 'saute'
+        if: needs.veille.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           ETAT: ${{ needs.veille.outputs.etat }}
@@ -170,7 +151,7 @@ jobs:
             exit 0
           fi
           if [ "$ETAT" = inaccessible ] && [ "${ECHECS:-0}" -lt 2 ]; then
-            echo "Premier échec d'accès : pas d'issue, la relance suivante est sautée."; exit 0
+            echo "Un seul échec d'accès de suite : pas d'issue."; exit 0
           fi
           # écart : l'issue de ce constat remplace toutes les autres issues de veille encore ouvertes
           remplacer() {
@@ -207,7 +188,7 @@ jobs:
       - name: Ouvrir ou refermer les issues des fichiers à part
         # tenues à part (étiquette veille-fichiers) : un échec ou un écart d'un fichier à part ne referme ni ne remplace
         # jamais une issue de la page principale, et l'inverse
-        if: needs.veille.result == 'success' && needs.veille.outputs.etat != 'saute'
+        if: needs.veille.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           ETAT: ${{ needs.veille.outputs.fichiers_etat }}
@@ -269,57 +250,3 @@ jobs:
           else
             gh issue create --title "Veille : en panne (passage échoué ou annulé)" --label veille --body "$corps"
           fi
-      - name: Noter l'heure de fin
-        id: fin
-        if: always()
-        run: echo "t=$(date +%s)" >> "$GITHUB_OUTPUT"
-  relance:
-    # attend le délai de l'environnement, puis relance la veille ; sans délai effectif, ne relance pas (pas de boucle)
-    needs: [veille, issues]
-    if: always() && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # une seule relance en attente : la plus récente remplace l'ancienne, donc une seule chaîne
-    concurrency:
-      group: veille-relance
-      cancel-in-progress: true
-    environment:
-      name: attente-veille
-      deployment: false
-    permissions:
-      actions: write
-    steps:
-      - name: Relancer la veille
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FIN: ${{ needs.veille.outputs.fin }}
-          FIN_ISSUES: ${{ needs.issues.outputs.fin }}
-          ETAT: ${{ needs.veille.outputs.etat }}
-          ECHECS: ${{ needs.veille.outputs.echecs }}
-          RATT: ${{ needs.veille.outputs.rattrapage }}
-        run: |
-          # garde-fous contre une boucle : heure de fin connue, délai réel depuis la fin du contrôle, 6 passages par heure au plus (délai de 15 min, plus les passages lancés par un envoi)
-          # FIN vient du job qui lance le script du dépôt : horodatage de 1 à 11 chiffres seulement (l'arithmétique de bash
-          # exécuterait a[$(…)] ; un zéro en tête ou un nombre trop grand fausserait l'écart)
-          if ! [[ "$FIN" =~ ^[1-9][0-9]{0,10}$ ]]; then echo "::warning::Heure de fin de la veille inconnue : pas de relance."; exit 0; fi
-          # délai mesuré depuis la fin du job issues, qui suit celle de la veille
-          if [[ "$FIN_ISSUES" =~ ^[1-9][0-9]{0,10}$ ]] && [ "$FIN_ISSUES" -gt "$FIN" ]; then FIN=$FIN_ISSUES; fi
-          ecart=$(( $(date +%s) - FIN ))
-          echo "Écart depuis la fin de la veille : ${ecart} s"
-          if [ "$ecart" -lt 100 ]; then
-            echo "::warning::Délai de l'environnement attente-veille absent ou trop court (${ecart} s) : pas de relance, pour ne pas boucler."
-            exit 0
-          fi
-          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow veille.yml --created ">$(date -u -d '-60 min' +%FT%TZ)" --json databaseId --jq length)
-          if [ "$n" -gt 6 ]; then echo "::warning::$n passages en une heure : pas de relance."; exit 0; fi
-          # erreur passagère de GitHub (HTTP 500 le 04/11/2026 à 09:43 UTC) : 4 essais, 30 s d'écart
-          # après un échec d'accès, le passage suivant est sauté (aucune requête au site) : prochain essai réel deux délais plus tard
-          sauter=false; if [ "$ETAT" = inaccessible ]; then sauter=true; fi
-          case "$ECHECS" in ''|*[!0-9]*) ECHECS=0 ;; esac
-          case "$RATT" in *[!a-z0-9:,]*) RATT='' ;; esac
-          for essai in 1 2 3 4; do
-            if gh workflow run veille.yml --ref main -R "$GITHUB_REPOSITORY" -f sauter="$sauter" -f echecs="$ECHECS" -f rattrapage="$RATT"; then exit 0; fi
-            echo "::warning::Relance refusée par GitHub (essai $essai sur 4)"
-            if [ "$essai" -lt 4 ]; then sleep 30; fi
-          done
-          exit 1

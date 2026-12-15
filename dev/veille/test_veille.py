@@ -7,7 +7,7 @@ chaque passage de règle tel qu'il est noté dans dev/veille/reference.json, et 
 une référence tirée de cette page fabriquée, pas à dev/veille/reference.json.
 Usage : python3 dev/veille/test_veille.py
 """
-import contextlib, datetime, io, json, os, pathlib, re, subprocess, sys, tempfile, time
+import contextlib, io, json, os, pathlib, re, subprocess, sys, tempfile, time
 
 ICI = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
@@ -358,14 +358,16 @@ def urlopen_compte(req, timeout=None):
 
 
 argv, vrai = sys.argv, veille.urllib.request.urlopen
-# hors de la plage du jour des fichiers à part (sinon le passage les lit aussi : voir plus bas)
-sys.argv, veille.urllib.request.urlopen = ['veille.py', '--reference', str(REF_TEST), '--maintenant', '2026-11-20T12:00:00Z'], urlopen_compte
+# fichiers à part : lus aussi à chaque passage (voir plus bas) ; ici ils reçoivent la page, donc échouent
+sys.argv, veille.urllib.request.urlopen = ['veille.py', '--reference', str(REF_TEST)], urlopen_compte
 try:
     with contextlib.redirect_stdout(io.StringIO()):
         code = veille.main()
 finally:
     sys.argv, veille.urllib.request.urlopen = argv, vrai
-verifie('une seule requête au site par passage (conforme)', code == 0 and appels == [veille.URL], appels)
+verifie('page principale demandée une seule fois par passage (conforme), le reste aux fichiers à part',
+        code == 0 and appels[0] == veille.URL and appels.count(veille.URL) == 1
+        and all(u.startswith(fichiers.RACINE + '/') and u != veille.URL for u in appels[1:]), appels)
 
 # mesure du rythme des images (demande du mainteneur du 20/11/2026) : noms du code vus, textes ignorés
 _k = 'mesure du rythme des images (fps, fréquence)'
@@ -812,43 +814,13 @@ verifie('reference.json : section fichiers complète (boss, globe, /regles ; zon
         set(rf) == {'boss', 'globe', 'regles'} and not any(fichiers.manques(k, rf[k]) for k in rf)
         and all(set(rf[k][p]['zones']) == {z[0] for z in fichiers.ZONES[p]} for k in ('boss', 'globe') for p in fichiers.FICHIERS[k][1]))
 
-# quand lire : plage du jour, version du module du boss, rattrapage, demande
-H = datetime.datetime
-
-
-def plan(t, tous=False, ratt='', vp='1', vr='1'):
-    return set(fichiers.a_lire(H.fromisoformat(t), tous, fichiers.rattrapage_lu(ratt), vp, vr))
-
-
-verifie('plan : dans la plage du jour, les trois fichiers ; hors plage, aucun',
-        plan('2026-11-20T03:10:00+00:00') == {'boss', 'globe', 'regles'} and plan('2026-11-20T03:24:00+00:00') == set()
-        and plan('2026-11-20T03:07:59+00:00') == set() and plan('2026-11-20T04:10:00+01:00') == {'boss', 'globe', 'regles'})
-verifie('plan : version ?v= du boss différente de la référence → module du boss à chaque passage',
-        plan('2026-11-20T12:00:00+00:00', vp='2') == {'boss'} and plan('2026-11-20T12:00:00+00:00', vp=None) == set())
-verifie('plan : rattrapage jusqu\'au troisième échec, puis attente de la plage',
-        plan('2026-11-20T12:00:00+00:00', ratt='regles:1,globe:2') == {'regles', 'globe'} and plan('2026-11-20T12:00:00+00:00', ratt='regles:3') == set()
-        and plan('2026-11-20T03:10:00+00:00', ratt='regles:3') == {'boss', 'globe', 'regles'})
-verifie('plan : plage de 16 min, bornes comprises au début, exclues à la fin',
-        datetime.datetime.combine(datetime.date(2026, 11, 20), fichiers.PLAGE[1]) - datetime.datetime.combine(datetime.date(2026, 11, 20), fichiers.PLAGE[0]) == datetime.timedelta(minutes=16)
-        and plan('2026-11-20T03:23:59+00:00') == {'boss', 'globe', 'regles'} and plan('2026-11-20T03:08:00+00:00') == {'boss', 'globe', 'regles'})
-verifie('plan : version ?v= différente mais module du boss à son troisième échec → attend la plage',
-        plan('2026-11-20T12:00:00+00:00', ratt='boss:3', vp='2') == set() and plan('2026-11-20T12:00:00+00:00', ratt='boss:2', vp='2') == {'boss'})
-verifie('plan : tous sur demande (envoi sur main, lancement manuel)', plan('2026-11-20T12:00:00+00:00', tous=True) == {'boss', 'globe', 'regles'})
+# quoi lire : tous les fichiers suivis à chaque passage
+verifie('suivis : boss, globe et /regles', fichiers.suivis() == ['boss', 'globe', 'regles'], fichiers.suivis())
 verifie('rattrapage : entrée de forme inattendue ignorée', fichiers.rattrapage_lu('boss:1,x:2,regles:0,globe:2;rm,regles:12') == {'boss': 1}
         and fichiers.rattrapage_ecrit({'regles': 2, 'boss': 1}) == 'boss:1,regles:2')
 fichiers.SUIVI_GLOBE = False
-verifie('plan : globe non suivi quand SUIVI_GLOBE est faux', plan('2026-11-20T03:10:00+00:00', tous=True) == {'boss', 'regles'})
+verifie('suivis : globe non suivi quand SUIVI_GLOBE est faux', fichiers.suivis() == ['boss', 'regles'])
 fichiers.SUIVI_GLOBE = True
-# requêtes par jour : passages toutes les 15,3 min (mesuré le 20/11/2026), départ à chaque minute d'un quart d'heure
-par_jour = []
-for depart in range(16):
-    t, n = H(2026, 11, 20, 0, depart, tzinfo=datetime.timezone.utc), 0
-    while t < H(2026, 11, 21, 0, depart, tzinfo=datetime.timezone.utc):
-        n += sum(len(fichiers.FICHIERS[k][1]) for k in fichiers.a_lire(t, False, {}, '1', '1'))
-        t += datetime.timedelta(minutes=15.3)
-    par_jour.append(n)
-verifie('requêtes de plus par jour (passages à 15,3 min) : 4, ou 8 quand deux passages tombent dans la plage',
-        set(par_jour) <= {4, 8} and 4 in par_jour, par_jour)
 
 
 # requêtes comptées sur des passages complets (urlopen remplacé) : adresses, échecs, page principale inaccessible
@@ -889,69 +861,67 @@ def passage(*args, refus=(), page_html=None, sortie=None, erreur=None):
 
 v_boss = principale.releve(PAGE_F)['version du module du boss']
 v_globe = principale.releve(PAGE_F)['version du module du globe']
-code, d, _ = passage('--maintenant', '2026-11-20T12:00:00Z')
-verifie('hors plage : une seule requête au site (page principale)', d == [veille.URL], d)
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', sortie=of)
-verifie('dans la plage : page principale puis les quatre fichiers à part, versions ?v= de la page',
+code, d, out = passage(sortie=of)
+verifie('un passage lit tout : page principale puis les quatre fichiers à part, versions ?v= de la page',
         d == [veille.URL, f'{fichiers.RACINE}/boss/boss-event-net.js?v={v_boss}', f'{fichiers.RACINE}/boss/boss-site.js?v={v_boss}',
               f'{fichiers.RACINE}/monde/monde.js?v={v_globe}', f'{fichiers.RACINE}/regles'] and sorties(of)['fichiers_etat'] == 'conforme', (d, out[-300:]))
-code, d, _ = passage('--maintenant', '2026-11-20T12:00:00Z', '--tous')
-verifie('sur demande (--tous) : cinq requêtes', len(d) == 5, d)
-code, d, out = passage('--maintenant', '2026-11-20T12:00:00Z', '--rattrapage', 'regles:1', sortie=of)
+fichiers.SUIVI_GLOBE = False
+code, d, out = passage(sortie=of)
+fichiers.SUIVI_GLOBE = True
+verifie('globe non suivi : quatre requêtes, sans le module du globe, fichiers suivis conformes',
+        len(d) == 4 and not any('/monde/' in u for u in d) and sorties(of)['fichiers_etat'] == 'conforme', (d, sorties(of)))
+code, d, out = passage('--rattrapage', 'regles:1', sortie=of)
 s = sorties(of)
-verifie('rattrapage réussi : /regles seule relue, rattrapage vidé', d == [veille.URL, f'{fichiers.RACINE}/regles'] and s['rattrapage'] == '' and s['fichiers_etat'] == 'partiel', (d, s))
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', refus=('/regles',), sortie=of)
+verifie('nouvel essai réussi : tous les fichiers relus, rattrapage vidé, conforme', len(d) == 5 and s['rattrapage'] == '' and s['fichiers_etat'] == 'conforme', (d, s))
+code, d, out = passage(refus=('/regles',), sortie=of)
 s = sorties(of)
 verifie('/regles injoignable une fois : ni issue (état « partiel »), rattrapage regles:1, page principale conforme',
         s['fichiers_etat'] == 'partiel' and s['rattrapage'] == 'regles:1' and s['etat'] == 'conforme' and code == 0 and 'non lu' in out, (s, out[-400:]))
-code, d, out = passage('--maintenant', '2026-11-20T03:25:00Z', '--rattrapage', 'regles:2', refus=('/regles',), sortie=of)
+code, d, out = passage('--rattrapage', 'regles:2', refus=('/regles',), sortie=of)
 s = sorties(of)
 verifie('/regles injoignable une troisième fois de suite : signalé (état « inaccessible »)',
         s['fichiers_etat'] == 'inaccessible' and s['rattrapage'] == 'regles:3' and s['fichiers_etiquettes'] == 'inaccessible-regles', s)
-code, d, out = passage('--maintenant', '2026-11-20T03:40:00Z', '--rattrapage', 'regles:3', sortie=of)
-verifie('après le signalement : plus de relance hors plage (zéro requête de plus), rattrapage gardé',
-        d == [veille.URL] and sorties(of)['rattrapage'] == 'regles:3' and sorties(of)['fichiers_etat'] == 'rien', (d, sorties(of)))
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', refus=('boss-event-net',), sortie=of)
+code, d, out = passage(refus=('boss-event-net',), sortie=of)
 verifie('module en deux parties : arrêt au premier échec (pas de requête pour la seconde)',
         f'{fichiers.RACINE}/boss/boss-site.js?v={v_boss}' not in d and sorties(of)['rattrapage'] == 'boss:1', d)
 page_ecart = mute('Plus de 175 000 clics en 8 h', 'Plus de 150 000 clics en 8 h')
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', refus=('/boss/',), page_html=page_ecart, sortie=of)
+code, d, out = passage(refus=('/boss/',), page_html=page_ecart, sortie=of)
 s = sorties(of)
 verifie('module injoignable et écart de la page principale : l\'écart reste signalé, état des fichiers à part distinct',
         code == 1 and s['etat'] == 'ecart' and s['sujet'] == 'autoclic' and s['fichiers_etat'] == 'partiel', s)
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', '--rattrapage', 'globe:1', page_html='<html><title>Un instant</title></html>', sortie=of)
+code, d, out = passage('--rattrapage', 'globe:1', page_html='<html><title>Un instant</title></html>', sortie=of)
 verifie('page principale inaccessible : aucune requête de plus, rattrapage transmis tel quel',
         d == [veille.URL] and sorties(of)['rattrapage'] == 'globe:1' and sorties(of)['fichiers_etat'] == 'rien', (d, sorties(of)))
 vrai_modeles = dict(MODELES); MODELES['monde'] = '<html><title>Vérification</title></html>'
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', sortie=of)
+code, d, out = passage(sortie=of)
 MODELES.update(vrai_modeles)
 verifie('module reçu en HTML (vérification anti-robot) : échec d\'accès, pas un écart', sorties(of)['fichiers_etat'] == 'partiel'
         and sorties(of)['rattrapage'] == 'globe:1', sorties(of))
-code, d, out = passage('--maintenant', '2026-11-20T12:00:00Z', page_html=PAGE_F.replace(f'?v={v_boss}', '?v=1794600000'), sortie=of)
-verifie('version ?v= du boss changée : écart de la page principale, module du boss lu à ce passage',
-        sorties(of)['etat'] == 'ecart' and len(d) == 3 and all('/boss/' in x and '?v=1794600000' in x for x in d[1:]), d)
+code, d, out = passage(page_html=PAGE_F.replace(f'?v={v_boss}', '?v=1794600000'), sortie=of)
+verifie('version ?v= du boss changée : écart de la page principale, module du boss lu à la version de la page',
+        sorties(of)['etat'] == 'ecart' and len(d) == 5 and all('?v=1794600000' in x for x in d if '/boss/' in x), d)
 
-code, d, out = passage('--maintenant', '2026-11-20T03:25:00Z', '--rattrapage', 'regles:2', refus=('/regles',), sortie=of)
+code, d, out = passage('--rattrapage', 'regles:2', refus=('/regles',), sortie=of)
 s = sorties(of)
 verifie('échec qui dure seul : étiquette « inaccessible-regles » seulement', s['fichiers_etiquettes'] == 'inaccessible-regles', s)
 MODELES['boss-event-net'] = BOSS_NET.replace('CAP = 6,', 'CAP = 8,')
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', '--rattrapage', 'regles:2', refus=('/regles',), sortie=of)
+code, d, out = passage('--rattrapage', 'regles:2', refus=('/regles',), sortie=of)
 s = sorties(of)
 verifie('échec qui dure à côté d\'un écart d\'un autre fichier : signalé aussi (étiquette à lui)',
         s['fichiers_etat'] == 'ecart' and s['fichiers_etiquettes'].split()[-1] == 'inaccessible-regles' and s['fichiers_etiquettes'].startswith('boss-')
         and 'Échec qui dure' in out, (s, out[-300:]))
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', '--rattrapage', 'globe:1', refus=('/regles',), sortie=of)
+code, d, out = passage('--rattrapage', 'globe:1', refus=('/regles',), sortie=of)
 verifie('premier échec à côté d\'un écart : pas d\'étiquette « inaccessible »', 'inaccessible' not in sorties(of)['fichiers_etiquettes'], sorties(of))
 MODELES['boss-event-net'] = BOSS_NET
-code, d, out = passage('--maintenant', '2026-11-20T03:10:00Z', refus=('/regles',), erreur='::error:: @quelquun ~~~~ fin', sortie=of)
+code, d, out = passage(refus=('/regles',), erreur='::error:: @quelquun ~~~~ fin', sortie=of)
 verifie('message d\'échec d\'un fichier (texte du site) inerte dans le rapport', 'non lu' in out and '@quelquun' not in out and '\n::' not in out
         and '~~~~ fin' not in out, out[-400:])
 avant = REF_TEST.read_text(encoding='utf-8')
 code, d, out = passage('--maj-reference', refus=('/regles',))
 verifie('recalage refusé si un fichier à part n\'a pas pu être lu (référence inchangée)', code == 3 and 'non lu' in out
         and REF_TEST.read_text(encoding='utf-8') == avant, out[-300:])
-code, d, out = passage('--fichier', str(TMP / 'page.html'), '--fichier-regles', str(TMP / 'copie-regles'), '--maintenant', '2026-11-20T03:10:00Z', '--tous')
-verifie('hors réseau (--fichier) : aucune requête, même dans la plage et avec --tous', d == [], d)
+code, d, out = passage('--fichier', str(TMP / 'page.html'), '--fichier-regles', str(TMP / 'copie-regles'))
+verifie('hors réseau (--fichier) : aucune requête, fichiers sans copie non lus', d == [], d)
 code, out = lancer(PAGE_F, '--maj-reference', *copies(boss_event_net=('probe: function () { return { state:', 'sonde: function () { return { state:')))
 verifie('recalage refusé si une zone d\'inventaire requise est vide (interface rendue)', code == 3 and 'interface rendue' in out
         and REF_TEST.read_text(encoding='utf-8') == avant, out[-300:])

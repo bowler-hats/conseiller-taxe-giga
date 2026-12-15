@@ -9,7 +9,7 @@ Télécharge la page du jeu et vérifie six choses :
 4. le reste de la page principale suivi (synchro, régularité, pseudos, boss, routes, globe : voir principale.py) est
    identique à la référence, sans aucune requête de plus ;
 5. la page reçue est bien celle du jeu (pas une page de vérification anti-robot) ;
-6. les fichiers à part (modules du boss et du globe, page /regles : voir fichiers.py), quand le passage les lit : ils
+6. les fichiers à part (modules du boss et du globe, page /regles : voir fichiers.py), tous lus à chaque passage : ils
    demandent des requêtes de plus, et leur état et leurs issues sont tenus à part de ceux de la page principale.
 
 Sortie : rapport Markdown sur la sortie standard ; état, empreinte du constat et sujet (bareme, autoclic, page, mixte)
@@ -19,11 +19,11 @@ Code de retour (page principale seule) : 0 conforme, 1 écart, 2 page du jeu ina
 reçue, mais qui fait planter ce script).
 Usage : python3 dev/veille/veille.py [--fichier page.html] [--fichier-boss-event-net f] [--fichier-boss-site f]
         [--fichier-monde f] [--fichier-regles f] [--reference ref.json] [--corps corps.md] [--corps-fichiers corps.md]
-        [--rattrapage boss:1,regles:2] [--tous] [--maintenant 2026-11-20T03:10:00Z] [--maj-reference]
-Avec --fichier, aucune requête : un fichier à part n'est lu que si ses copies sont fournies. --tous : tous les fichiers à
-part lus (envoi sur main, lancement manuel) ; --maj-reference les lit tous aussi.
+        [--rattrapage boss:1,regles:2] [--maj-reference]
+Avec --fichier, aucune requête : un fichier à part n'est lu que si ses copies sont fournies. --rattrapage : échecs de
+suite de chaque fichier à part, rendus par l'essai précédent du même passage (sortie rattrapage).
 """
-import collections, datetime, difflib, hashlib, json, os, pathlib, re, sys, time, urllib.request, zlib
+import collections, difflib, hashlib, json, os, pathlib, re, sys, time, urllib.request, zlib
 
 try:
     import autoclic, fichiers, principale
@@ -276,11 +276,6 @@ def option_partie(partie):
     return '--fichier-' + partie.removesuffix('.js')
 
 
-def maintenant():
-    v = arg('--maintenant')  # essais : heure du passage imposée (ISO 8601)
-    return datetime.datetime.fromisoformat(v.replace('Z', '+00:00')) if v else datetime.datetime.now(datetime.timezone.utc)
-
-
 def lire_fichier(cle, versions, hors_reseau):
     """{partie: texte} d'un fichier à part : copie fournie, sinon téléchargée (un essai par partie, arrêt au premier
     échec). Hors réseau sans copie : None. Lève une exception si le fichier n'a pas pu être lu."""
@@ -302,18 +297,15 @@ def lire_fichier(cle, versions, hors_reseau):
 SORTIES_FICHIERS = {}  # dernières sorties de la partie « fichiers à part », écrites une fois par principal()
 
 
-def passage_fichiers(pg, ref, maj=False):
+def passage_fichiers(pg):
     """Fichiers à part du passage : (lignes du rapport, relevés lus {fichier: relevé}, problèmes [texte]).
     Remplit SORTIES_FICHIERS (état, étiquettes d'issue, passage complet, rattrapage)."""
     hors_reseau = '--fichier' in sys.argv
     ratt = fichiers.rattrapage_lu(arg('--rattrapage'))
-    suivis = [k for k in fichiers.FICHIERS if k != 'globe' or fichiers.SUIVI_GLOBE]
+    suivis = fichiers.suivis()
     versions = {k: (pg or {}).get(p) for k, (_, _, p) in fichiers.FICHIERS.items() if p}
-    if hors_reseau:
-        dus = {k: 'copie fournie' for k in suivis if all(option_partie(p) in sys.argv for p in fichiers.FICHIERS[k][1])}
-    else:
-        dus = fichiers.a_lire(maintenant(), maj or '--tous' in sys.argv, ratt, versions.get('boss'),
-                              ((ref or {}).get('page') or {}).get('version du module du boss'))
+    # tous les fichiers suivis à chaque passage ; hors réseau, ceux dont les copies sont fournies
+    dus = [k for k in suivis if not hors_reseau or all(option_partie(p) in sys.argv for p in fichiers.FICHIERS[k][1])]
     lus, echecs, problemes = {}, {}, []
     for cle in dus:
         try:
@@ -336,12 +328,11 @@ def passage_fichiers(pg, ref, maj=False):
         if k not in suivis:
             lignes.append(f'- {nom} : non suivi.')
         elif k in echecs:
-            lignes.append(f'- {nom} : **non lu** ({dus[k]}), échec {ratt[k]} de suite :\n{sur(echecs[k], 200)}')
+            lignes.append(f'- {nom} : **non lu**, échec {ratt[k]} de suite :\n{sur(echecs[k], 200)}')
         elif k in lus or any(c == k for c, _, _ in problemes):
-            lignes.append(f'- {nom} : lu ({dus[k]}).')
+            lignes.append(f'- {nom} : lu.')
         else:
-            lignes.append(f'- {nom} : non lu ce passage (prochaine lecture : plage du jour {fichiers.PLAGE[0]:%H:%M}–'
-                          f'{fichiers.PLAGE[1]:%H:%M} UTC, ou envoi sur main).')
+            lignes.append(f'- {nom} : non lu (hors réseau, copie non fournie).')
     SORTIES_FICHIERS.update(rattrapage=fichiers.rattrapage_ecrit(ratt), complet='true' if set(lus) | {c for c, _, _ in problemes} >= set(suivis) and not echecs else 'false')
     return lignes, lus, echecs, problemes
 
@@ -383,7 +374,7 @@ def comparer_fichiers(lignes, lus, echecs, problemes, ref):
         SORTIES_FICHIERS.update(etat='partiel')
         lignes.append('\nFichiers lus ce passage conformes à la référence ; les autres ne sont pas vérifiés ce passage.')
     if durables:
-        lignes.append(f'\nÉchec qui dure ({fichiers.ESSAIS} de suite) : signalé ; le fichier sera relu à la plage du jour suivant.')
+        lignes.append(f'\nÉchec qui dure ({fichiers.ESSAIS} de suite) : signalé ; le fichier sera relu au passage suivant.')
     return lignes
 
 
@@ -420,7 +411,7 @@ def main():
         vides = [f'règle {k}' for k, v in actuel.items() if v is None]
         vides += ['lecture du code : ' + illisible] if illisible else autoclic.manques(ac) + principale.manques(pg)
         ancienne = json.loads(ref_path.read_text(encoding='utf-8')) if ref_path.exists() else {}
-        f_lignes, f_lus, f_echecs, f_problemes = passage_fichiers(pg, ancienne, maj=True) if not illisible else ([], {}, {}, [])
+        f_lignes, f_lus, f_echecs, f_problemes = passage_fichiers(pg) if not illisible else ([], {}, {}, [])
         vides += [f'{fichiers.FICHIERS[k][0]} : non lu ({e})' for k, e in f_echecs.items()]
         vides += [t for _, t, _ in f_problemes] + [m for k, r in f_lus.items() for m in fichiers.manques(k, r)]
         if vides:
@@ -465,7 +456,7 @@ def main():
         f_lignes = ['## Fichiers à part (modules du boss et du globe, /regles)\n',
                     'Non lus : le code de la page est illisible pour la veille (versions des modules inconnues).']
     else:
-        f_lignes = comparer_fichiers(*passage_fichiers(pg, ref), ref)
+        f_lignes = comparer_fichiers(*passage_fichiers(pg), ref)
     f_rapport = '\n'.join(f_lignes)
     if arg('--corps-fichiers') and SORTIES_FICHIERS.get('etat') in ('ecart', 'inaccessible'):
         pathlib.Path(arg('--corps-fichiers')).write_text(plafonner(f'Build du jeu au constat : {build}\n\n' + f_rapport), encoding='utf-8')
@@ -524,8 +515,8 @@ def finish(etat, detail, code, sujet=''):
 
 
 def sorties_fichiers():
-    """État des fichiers à part pour le workflow. Passage sans lecture (page inaccessible, erreur, rien de dû) : état
-    « rien », rattrapage transmis tel quel au passage suivant."""
+    """État des fichiers à part pour le workflow. Essai sans lecture (page inaccessible, erreur) : état « rien »,
+    rattrapage transmis tel quel à l'essai suivant."""
     s = {'etat': 'rien', 'etiquettes': '', 'complet': 'false', 'rattrapage': None}
     s.update(SORTIES_FICHIERS)
     if s['rattrapage'] is None:
