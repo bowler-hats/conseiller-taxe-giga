@@ -62,13 +62,13 @@ jobs:
   common:
     # 10/12/2026 : contrôle commun de l'organisation (secrets sur toute l'histoire par gitleaks, actionlint, zizmor
     # sans exceptions), appelé à une empreinte que Renovate avance ; ses outils et règles viennent de son dépôt
-    uses: bowler-hats/.github/.github/workflows/common-check.yml@ccc98f57a96fb5f2d67326697706765d2306f27f # v0.6.0
+    uses: bowler-hats/.github/.github/workflows/common-check.yml@cea5ffa994d2d5d6e7d05e40fcab359cc6c100a1 # v0.10.0
     permissions:
       contents: read
   version:
     # 10/12/2026 : version portée par la demande, calculée par changie (tools/pret.sh l'écrit) quand elle change un
     # chemin livré (tools/pret.conf) ; sur main, la version sur laquelle s'ouvre le CHANGELOG et ses notes
-    uses: bowler-hats/.github/.github/workflows/version-check.yml@ccc98f57a96fb5f2d67326697706765d2306f27f # v0.6.0
+    uses: bowler-hats/.github/.github/workflows/version-check.yml@cea5ffa994d2d5d6e7d05e40fcab359cc6c100a1 # v0.10.0
     permissions:
       contents: read
   check:
