@@ -9,6 +9,6 @@ on:
 permissions: {}
 jobs:
   version:
-    uses: bowler-hats/.github/.github/workflows/version.yml@ccc98f57a96fb5f2d67326697706765d2306f27f # v0.6.0
+    uses: bowler-hats/.github/.github/workflows/version.yml@cea5ffa994d2d5d6e7d05e40fcab359cc6c100a1 # v0.10.0
     permissions:
       contents: write # tag and GitHub release
