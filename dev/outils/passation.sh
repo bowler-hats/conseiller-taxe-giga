@@ -1024,21 +1024,25 @@ def premier_cahier(lot, statut):           # même règle que --suivant : le cah
     c = cahiers(statut)
     siens = [x for x in c if os.path.basename(x).startswith(lot + "-") or os.path.basename(x) == lot + ".md"]
     return (siens or c or [None])[0]
-VERDICTS = {"close": "close", "ouverte": "ouverte", "inchangée": "inchangée",   # forme de passation, et ses équivalents
-            "closed": "close", "opened": "ouverte", "open": "ouverte",          #   anglais pour les corps de PR des dépôts
-            "unchanged": "inchangée", "updated": "inchangée"}                   #   publics (18/12/2026)
 def bloc(msg):                             # bloc « Registre: » d un message de commit : (verdicts, écarts) ; None absent
+    VERDICTS = {"close": "close", "ouverte": "ouverte", "inchangée": "inchangée",   # forme de passation, et ses équivalents
+                "closed": "close", "opened": "ouverte", "open": "ouverte",          #   anglais pour les corps de PR des
+                "unchanged": "inchangée", "updated": "inchangée"}                   #   dépôts publics (18/12/2026) ; dans
+    #   la fonction : un outil d un dépôt en extrait le seul texte de bloc() (de « def bloc(msg): » à « def passe(»)
     l = msg.splitlines()
     i = next((k for k, x in enumerate(l) if x.startswith("Registre:")), None)
     if i is None:
         return None, []
     v, mal = {}, []
-    if l[i][len("Registre:"):].strip():
-        mal.append("« Registre: » suivi de texte sur sa ligne (une ligne par identifiant en dessous)")
+    reste = l[i][len("Registre:"):].rstrip()
+    if re.fullmatch(r" +(?:none|aucun|aucune|rien)\.?", reste):   # aucune ligne touchée (grammaire commune avec
+        return v, mal                                             #   le contrôle de la demande du kit, 20/12/2026)
+    if reste:
+        mal.append("« Registre: » suivi de texte sur sa ligne (une ligne par identifiant en dessous, ou « Registre: aucun »)")
     for x in l[i + 1:]:
-        if not x.startswith("- "):
+        if not x.startswith("- ") and x.rstrip() != "-":
             break
-        m = re.fullmatch(r"- (\S+) : (%s)(?: — \S.*)?" % "|".join(VERDICTS), x.rstrip())
+        m = re.fullmatch(r"- ([A-Za-z0-9][A-Za-z0-9._-]*) : (%s)(?:\s+\S.*)?" % "|".join(VERDICTS), x.rstrip())   # détail après une espace
         if not m:
             mal.append("ligne « %s » illisible (- <ID> : close | ouverte | inchangée[ — remesuré : …] ; en anglais : closed | opened | unchanged)" % x[:60])
         elif m.group(1) in v:
