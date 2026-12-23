@@ -4,7 +4,7 @@
     "test": "TZ=Europe/Paris node test.js && TZ=Europe/Paris node test.js bm"
   },
   "devDependencies": {
-    "jsdom": "31.2.0",
+    "jsdom": "31.3.0",
     "terser": "5.51.4"
   }
 }
