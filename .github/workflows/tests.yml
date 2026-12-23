@@ -15,9 +15,6 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5   # 04/12/2026 : 42 s au plus mesurés sur 20 exécutions
-    defaults:
-      run:
-        working-directory: dev/tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,17 +23,17 @@ jobs:
         with:
           node-version: 26
       - run: npm ci --ignore-scripts
+        working-directory: dev/tests
       - run: npm test
+        working-directory: dev/tests
       # fichiers générés à jour : reconstruits depuis conseiller.js à sa propre version, ils doivent être identiques à ceux du dépôt
       - name: Fichiers générés à jour
-        working-directory: .
         run: |
           v=$(sed -n "s/.*const VERSION = '\([0-9.]*\)'.*/\1/p" conseiller.js)
           python3 dev/outils/build.py "$v"
           git diff --exit-code
       # 04/12/2026 : la première entrée de version du CHANGELOG est celle du code (une entrée « Veille » peut la précéder)
       - name: CHANGELOG à la version du code
-        working-directory: .
         run: |
           v=$(sed -n "s/.*const VERSION = '\([0-9.]*\)'.*/\1/p" conseiller.js)
           c=$(grep -m1 -oE '^## v[0-9.]+' CHANGELOG.md | sed 's/^## v//')
