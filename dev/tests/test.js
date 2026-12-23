@@ -1,11 +1,21 @@
 // Tests du conseiller sur des états simulés au format exact du jeu (jsdom).
 // node test.js      → teste conseiller.js ; node test.js bm → teste le favori généré
 const { JSDOM } = require('jsdom');
-// utilitaires internes de jsdom (pour marquer un clic « de confiance ») : leur chemin a changé en jsdom 30
-const utils = (() => {
-  for (const p of ['jsdom/lib/generated/idl/utils', 'jsdom/lib/jsdom/living/generated/utils']) { try { return require(p); } catch (e) { /* chemin suivant */ } }
-  throw new Error('jsdom : utilitaires internes introuvables');
-})();
+// trusted click: a scripted event has isTrusted = false and it cannot be redefined, so the listener of a marked click gets it through
+// a relay that answers true. Public DOM APIs only: no internal jsdom file, whose paths change from one version to the next.
+const trustedMarks = new WeakSet();
+const asTrusted = e => new Proxy(e, { get: (t, p) => { if (p === 'isTrusted') return true; const v = t[p]; return typeof v === 'function' ? v.bind(t) : v; } });
+function relayClicks(w) {
+  'use strict'; // a bare addEventListener() call keeps this = undefined, which jsdom maps back to its window
+  const P = w.EventTarget.prototype, { addEventListener: add, removeEventListener: remove } = P, relays = new WeakMap();
+  P.addEventListener = function (type, fn, opt) {
+    if (type !== 'click' || typeof fn !== 'function') return add.call(this, type, fn, opt);
+    if (!relays.has(fn)) relays.set(fn, function (e) { return fn.call(this, trustedMarks.has(e) ? asTrusted(e) : e); });
+    return add.call(this, type, relays.get(fn), opt);
+  };
+  P.removeEventListener = function (type, fn, opt) { return remove.call(this, type, (type === 'click' && typeof fn === 'function' && relays.get(fn)) || fn, opt); };
+}
+const trustedClick = (w, target) => { const e = new w.MouseEvent('click', { bubbles: true }); trustedMarks.add(e); target.dispatchEvent(e); };
 const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..', '..');
 const SRC = process.argv[2] === 'bm'
   ? decodeURIComponent(fs.readFileSync(path.join(ROOT, 'bookmarklet.txt'), 'utf8').trim().slice(11))
@@ -56,6 +66,7 @@ async function page({ owned, wallet, mode = 'auto', cps = 5, perClick, chip, cli
   const stubOpen = () => mw;
   if (mini === 'popup') w.open = stubOpen;
   if (mini && mini.startsWith('pip')) { w.documentPictureInPicture = new w.EventTarget(); if (mini === 'pip-avant') w.documentPictureInPicture.window = mw; }
+  relayClicks(w); if (mw) relayClicks(mw);
   w.eval(SRC);
   if (mini === 'popup') w.open('', 'taxe-giga-mini', 'popup');
   if (mini === 'pip-apres') { const ev = new w.Event('enter'); ev.window = mw; w.documentPictureInPicture.dispatchEvent(ev); }
@@ -63,8 +74,7 @@ async function page({ owned, wallet, mode = 'auto', cps = 5, perClick, chip, cli
   // clics « de confiance » sur TAXER, à des instants donnés (secondes)
   for (const s of clicks) {
     now = 1793700000000 + s * 1000;
-    const e = new w.MouseEvent('click', { bubbles: true }), ei = utils.implForWrapper(e); ei.isTrusted = true;
-    utils.implForWrapper(tgt)._dispatch(ei);
+    trustedClick(w, tgt);
   }
   now = 1793700000000 + at * 1000;
   if (chipLater) { const c = d.getElementById('buffChip'); c.textContent = chipLater; c.hidden = false; }
@@ -438,13 +448,12 @@ const every = (n, from, to) => Array.from({ length: Math.round((to - from) * n) 
   {
     const lu = w => JSON.parse(w.localStorage.getItem('tagAdv-clics') || '{}');
     const total = w => Object.values(lu(w)).reduce((a, b) => a + b, 0);
-    const clic = (w, tgt) => { const e = new w.MouseEvent('click', { bubbles: true }), ei = utils.implForWrapper(e); ei.isTrusted = true; utils.implForWrapper(tgt)._dispatch(ei); };
     r = await page({ ...base, probe: ({ w, d }) => {
-      const avant = total(w); clic(w, d.getElementById('taxBtn')); clic(w, d.getElementById('taxBtn'));
+      const avant = total(w); trustedClick(w, d.getElementById('taxBtn')); trustedClick(w, d.getElementById('taxBtn'));
       const sansEvenement = total(w);
       w.dispatchEvent(new w.Event('pagehide'));
       const apresPagehide = total(w);
-      clic(w, d.getElementById('taxBtn'));
+      trustedClick(w, d.getElementById('taxBtn'));
       Object.defineProperty(d, 'visibilityState', { value: 'visible', configurable: true }); d.dispatchEvent(new w.Event('visibilitychange'));
       const visible = total(w);
       Object.defineProperty(d, 'visibilityState', { value: 'hidden', configurable: true }); d.dispatchEvent(new w.Event('visibilitychange'));
@@ -452,6 +461,11 @@ const every = (n, from, to) => Array.from({ length: Math.round((to - from) * n) 
     } });
     const q = r.probe;
     check(q.sansEvenement === q.avant && q.apresPagehide === q.avant + 2 && q.visible === q.apresPagehide && q.cache === q.apresPagehide + 1, 'clics écrits : ' + JSON.stringify(q));
+    r = await page({ ...base, probe: ({ w, d }) => {
+      const before = total(w); d.getElementById('taxBtn').click(); w.dispatchEvent(new w.Event('pagehide'));
+      return { before, after: total(w) };
+    } });
+    check(r.probe.after === r.probe.before, 'clic créé par script, non marqué : ignoré ' + JSON.stringify(r.probe));
   }
 
   console.log('feedClick : horodatage ramené dans [maintenant − 24 h, maintenant + 1 s] ; minutes futures supprimées');
