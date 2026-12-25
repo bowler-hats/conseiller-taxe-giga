@@ -6,6 +6,6 @@ __pycache__/
 .env.*
 !.env.example
 # Handover tools that earlier sessions installed here (now kept with the maintainers' notes), not distributed
+# (dev/outils/hooks/pre-commit stays tracked: removing it would silently disarm the clones already armed)
 dev/outils/passation.sh
 dev/outils/verifier-memoires.sh
-dev/outils/hooks/
