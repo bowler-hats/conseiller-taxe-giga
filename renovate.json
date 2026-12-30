@@ -1,28 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Extends the organization's preset (3-day delay, weekly grouped non-major updates merged by Renovate once green, majors and security fixes never merged by themselves). This repository keeps its own: Paris time zone, since its merge hours are local; Renovate merges only outside 17:00-19:00 (it counts whole hours; this covers the daily 17:25-18:30 window when nothing is pushed or merged to main or prod); only GitHub Actions and the test dependencies of dev/tests are tracked. Lock file maintenance, which the preset merges by itself, does not merge by itself here: this repository never had it."
+    "Extends the organization's preset. This repository keeps only its merge hours: Renovate merges outside 17:00-19:00 (it counts whole hours), which covers the daily 17:25-18:30 window when nothing is pushed or merged to main or prod. The weekly lock file maintenance of dev/tests now merges by itself like the rest, as the preset says."
   ],
   "extends": [
     "github>bowler-hats/.github:renovate-config"
   ],
-  "enabledManagers": [
-    "github-actions",
-    "npm"
-  ],
-  "timezone": "Europe/Paris",
   "automergeSchedule": [
     "* 0-16 * * *",
     "* 19-23 * * *"
-  ],
-  "platformAutomerge": false,
-  "packageRules": [
-    {
-      "description": "Lock file maintenance never merges by itself here (the preset's rule would merge it; this later rule wins).",
-      "matchUpdateTypes": [
-        "lockFileMaintenance"
-      ],
-      "automerge": false
-    }
   ]
 }
