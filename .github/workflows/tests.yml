@@ -59,19 +59,19 @@ jobs:
   common:
     # 10/12/2026 : contrôle commun de l'organisation (secrets sur toute l'histoire par gitleaks, actionlint, zizmor
     # sans exceptions), appelé à une empreinte que Renovate avance ; ses outils et règles viennent de son dépôt
-    uses: bowler-hats/.github/.github/workflows/common-check.yml@cea5ffa994d2d5d6e7d05e40fcab359cc6c100a1 # v0.10.0
+    uses: bowler-hats/.github/.github/workflows/common-check.yml@c7a56b4376c2f53078f4b706490d6afee78358e9 # v1.12.0
     permissions:
       contents: read
   version:
     # 10/12/2026 : version portée par la demande, calculée par changie (tools/pret.sh l'écrit) quand elle change un
     # chemin livré (tools/pret.conf) ; sur main, la version sur laquelle s'ouvre le CHANGELOG et ses notes
-    uses: bowler-hats/.github/.github/workflows/version-check.yml@cea5ffa994d2d5d6e7d05e40fcab359cc6c100a1 # v0.10.0
+    uses: bowler-hats/.github/.github/workflows/version-check.yml@c7a56b4376c2f53078f4b706490d6afee78358e9 # v1.12.0
     permissions:
       contents: read
   # Before/after of what is displayed: it informs and holds nothing, so check does not wait for it.
   before-after:
     if: github.event_name == 'pull_request'
-    uses: bowler-hats/.github/.github/workflows/before-after.yml@b3591695b16f1ebc48b69e4b4a2bdd90109ad102 # v1.10.0
+    uses: bowler-hats/.github/.github/workflows/before-after.yml@c7a56b4376c2f53078f4b706490d6afee78358e9 # v1.12.0
     permissions:
       contents: read
     with:
