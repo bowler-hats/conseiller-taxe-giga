@@ -1,4 +1,4 @@
-# Conseiller Taxe au Giga
+# conseiller-taxe-giga
 
 **Panneau posé sur [Taxe au Giga](https://taxe-au-giga.fr/) qui montre quel bonus acheter, et dans combien de temps.**
 
@@ -8,7 +8,7 @@
 
 | Mode Auto, pendant une série de clics | Téléphone |
 |---|---|
-| ![Mode Auto pendant une série de clics, colonne En direct ; moyenne de 0.51 clic/s sur 2 h : Tampon à acheter](captures/auto-clics.png) | ![Panneau réduit sur téléphone](captures/mobile.png) |
+| ![Mode Auto pendant une série de clics, colonne En direct ; 2.6 clics/s : Tampon à acheter](captures/auto-clics.png) | ![Panneau réduit sur téléphone](captures/mobile.png) |
 
 ## Pourquoi
 
@@ -18,9 +18,9 @@ Dans le jeu, un bonus coûte plus cher à chaque achat, et le meilleur choix cha
 
 - **Conseiller** : le bonus à acheter surligné, le compte à rebours jusqu'au prochain achat et les sept suivants.
 - **Suivre le jeu** : le mode **Auto** mesure la cadence réelle des clics, **Passif** ne compte que la production, **Actif** prend une cadence fixée à la main.
-- **Prévenir** : Facture dorée, Rafale, événements du jeu et limites de clics, avec un son si on le coche.
+- **Prévenir** : Facture dorée (un bonus à cliquer, visible quelques secondes), Rafale (clics ×10), événements du jeu et limites de clics. Un son, à cocher, annonce les Factures dorées et les événements.
 
-## Installer
+## Installer ou ouvrir
 
 Ouvrir la [page d'installation](https://bowler-hats.github.io/conseiller-taxe-giga/), glisser le bouton vert dans la barre de favoris, puis cliquer ce favori sur la page du jeu.
 
@@ -38,7 +38,7 @@ Ouvrir la [page d'installation](https://bowler-hats.github.io/conseiller-taxe-gi
 ## À savoir
 
 - Il lit ce que le jeu affiche. **Aucun clic, aucun achat, aucun appel au serveur du jeu.**
-- Le barème est recopié du code du jeu : une alerte rose apparaît quand un prix ou la puissance de clic affichés n'y correspondent plus.
+- Le barème (prix et effet de chaque bonus) est recopié du code du jeu : une alerte rose apparaît quand un prix ou la puissance de clic affichés n'y correspondent plus.
 
 ## Comment c'est fait
 
@@ -48,8 +48,8 @@ Modes, panneau, calcul, construction et veille en détail : [`dev/fonctionnement
 
 ## Aller plus loin
 
-[Versions](https://github.com/bowler-hats/conseiller-taxe-giga/releases) · [Contribuer](https://github.com/bowler-hats/.github/blob/main/CONTRIBUTING.md) · [Sécurité](SECURITY.md)
+Ce qui a changé à chaque version : [versions](https://github.com/bowler-hats/conseiller-taxe-giga/releases).
 
-## Licence
+[Contributions](https://github.com/bowler-hats/.github/blob/main/CONTRIBUTING.md) · [Problèmes de sécurité](SECURITY.md) · [Licence MIT](LICENSE)
 
-Le code de ce dépôt est sous licence [MIT](LICENSE). Le jeu Taxe au Giga et son contenu (nom, textes, images, barème, captures de ses écrans) appartiennent à leurs auteurs : ils ne sont pas couverts par cette licence, et le dépôt n'en reprend que ce qu'il faut pour lire la page et conseiller.
+Le jeu Taxe au Giga et son contenu (nom, textes, images, barème, captures de ses écrans) appartiennent à leurs auteurs : ils ne sont pas couverts par la licence du code, et le dépôt n'en reprend que ce qu'il faut pour lire la page et conseiller.
