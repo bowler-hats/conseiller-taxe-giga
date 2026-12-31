@@ -9,7 +9,7 @@ const detail = async (page) => {
 };
 export default {
   title: 'Conseiller Taxe au Giga',
-  paths: ['conseiller.js', 'dev/page-install.html', 'polices'],
+  paths: ['conseiller.js', 'conseiller.user.js', 'dev/page-install.html', 'index.html', 'polices'],
   prepare: 'node dev/tests/page-factice.mjs avant-apres-page',
   root: 'avant-apres-page',
   time: '2026-11-03T12:00:00Z',
