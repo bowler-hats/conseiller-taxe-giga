@@ -94,12 +94,27 @@ jobs:
           if [ "$(echo "$RESULTATS" | jq -r 'map(select(. != "success")) | length')" != 0 ]; then
             echo "::error::un job requis n'a pas réussi : $RESULTATS"; exit 1
           fi
+  delivered:
+    # The mark that the rule on the branch prod requires, on the very commit prod moves to: this job's own check, so no right.
+    # It fails, rather than being skipped, when check is not green: GitHub counts a skipped check as passed. Its name is
+    # written only on a push to main, so the head of a pull request never carries the mark.
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'delivered' || 'not a delivery' }}
+    needs: check
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check passed
+        env:
+          CHECK: ${{ needs.check.result }}
+        run: test "$CHECK" = success
   prod:
     # Livraison (22/11/2026) : les clients à jour automatique tirent la branche prod,
     # avancée ici seulement quand tests, contrôles, contrôle commun et version sont verts sur un envoi à main. Jamais en arrière :
     # le workflow commun ne l'avance que si le commit testé la contient ; un passage plus ancien qui finit après un plus
     # récent ne fait rien. Revenir : tirer main.
-    needs: [tests, controles, common, version]
+    needs: [tests, controles, common, version, delivered]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: bowler-hats/.github/.github/workflows/promote.yml@c7a56b4376c2f53078f4b706490d6afee78358e9 # v1.12.0
     permissions:
